@@ -121,12 +121,16 @@ def update_c(cid):
     if not c:
         return jsonify(error="não encontrado"), 404
     d = request.get_json(silent=True) or {}
+    old_obs = c.observacoes or ""
     for k in ("cest", "descricao_legal", "palavras_chave", "segmento", "item_convenio_142", "item_anexo_ix", "destinacao",
               "situacao", "excecoes", "observacoes"):
         if k in d:
             if k == "situacao" and d[k] not in SITUACOES:
                 return jsonify(error="situacao inválida"), 400
             setattr(c, k, d[k])
+    from ..services.base_autopecas import MARCA
+    if old_obs.startswith(MARCA) and not (c.observacoes or "").startswith(MARCA):
+        c.observacoes = (MARCA + " " + (c.observacoes or "")).strip()  # mantém o item ligado à base de autopeças
     db.session.commit()
     return jsonify(ser_c(c))
 

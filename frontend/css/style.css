@@ -25,3 +25,8 @@ body{background:var(--bg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,
 .dropzone{border:2px dashed #b99be0;border-radius:16px;padding:2.2rem;text-align:center;background:var(--brand-soft);cursor:pointer}
 .dropzone.drag{background:#e6d6f5}.mem-table td:first-child{color:#666;width:38%;font-size:.8rem}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem}
 .flow-step{display:flex;gap:.5rem;align-items:center}.flow-step .n{background:var(--brand);color:#fff;border-radius:50%;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;font-size:.8rem}
+.trib-step .n{background:var(--brand);color:#fff;border-radius:50%;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;font-size:.8rem;flex:none}
+.trib-step.ok .n{background:var(--ok)}.trib-step.ok{border-left:4px solid var(--ok)}.trib-step{border-left:4px solid var(--brand)}
+.chip{border:1px solid #d9cdea;color:var(--brand);background:#fff;border-radius:20px}.chip .badge{background:var(--brand-soft);color:var(--brand)}
+.chip.active{background:var(--brand);color:#fff;border-color:var(--brand)}.chip.active .badge{background:rgba(255,255,255,.25);color:#fff}
+.trib-table tbody tr{cursor:pointer}.trib-table thead th{cursor:default}

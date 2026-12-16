@@ -117,3 +117,13 @@ def test_analista_nao_valida_base(app, client, auth):
     seed_base_autopecas()
     analyst = register(client, "analista2@teste.com")
     assert client.post("/api/tax/base-autopecas/validar", json={"confirmo": True}, headers=analyst).status_code == 403
+
+
+def test_editar_item_da_base_mantem_marca(client, auth):
+    client.post("/api/tax/base-autopecas/carregar", json={}, headers=auth)
+    c = client.get("/api/tax/classifications?ncm=8708", headers=auth).get_json()[0]
+    r = client.put(f"/api/tax/classifications/{c['id']}", json={"observacoes": "minha nota", "cest": None, "situacao": "PENDENTE"}, headers=auth)
+    assert r.status_code == 200
+    assert r.get_json()["observacoes"].startswith("[Base legal v1]")
+    base = client.get("/api/tax/base-autopecas", headers=auth).get_json()
+    assert base["linhas"] == 154
