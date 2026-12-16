@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; font-src https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; object-src 'none'; base-uri 'self'">
+<title>ST AutoPR — Inteligência Tributária ICMS-ST Autopeças Paraná</title>
+<link rel="icon" href="assets/logo.svg">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link href="css/style.css" rel="stylesheet">
+</head>
+<body>
+<!-- CARREGAMENTO (o Python roda no navegador) -->
+<div id="view-boot" class="login-wrap">
+  <div class="login-card text-center">
+    <div class="brand mb-3 justify-content-center"><img src="assets/logo.svg" alt="" width="44" height="44"><div class="text-start"><div class="brand-name">ST AutoPR</div><div class="brand-sub">Inteligência Tributária — ICMS-ST Autopeças Paraná</div></div></div>
+    <div class="spinner-border text-brand my-2" role="status" id="boot-spin"></div>
+    <p class="mb-1" id="boot-msg">Preparando…</p>
+    <p class="small text-muted mb-0" id="boot-note">Na primeira visita o carregamento leva alguns segundos. Tudo roda no seu navegador: os XMLs não são enviados para nenhum servidor.</p>
+  </div>
+</div>
+<!-- LOGIN -->
+<div id="view-login" class="login-wrap d-none">
+  <div class="login-card">
+    <div class="brand mb-3"><img src="assets/logo.svg" alt="" width="44" height="44"><div><div class="brand-name">ST AutoPR</div><div class="brand-sub">Inteligência Tributária — ICMS-ST Autopeças Paraná</div></div></div>
+    <ul class="nav nav-pills mb-3" id="auth-tabs"><li class="nav-item"><button class="nav-link active" data-mode="login">Entrar</button></li><li class="nav-item"><button class="nav-link" data-mode="register">Criar conta</button></li></ul>
+    <form id="auth-form" autocomplete="on">
+      <div class="mb-2 d-none" id="name-group"><label class="form-label">Nome</label><input class="form-control" id="auth-name" autocomplete="name"></div>
+      <div class="mb-2"><label class="form-label">E-mail</label><input type="email" class="form-control" id="auth-email" autocomplete="username" required></div>
+      <div class="mb-3"><label class="form-label">Senha <span class="text-muted small" id="pw-hint"></span></label><input type="password" class="form-control" id="auth-pass" autocomplete="current-password" required minlength="10"></div>
+      <div class="alert alert-danger py-2 d-none" id="auth-error"></div>
+      <button class="btn btn-brand w-100" type="submit">Entrar</button>
+    </form>
+    <p class="small text-muted mt-3 mb-0">O primeiro usuário cadastrado torna-se administrador do cadastro tributário.</p>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="view-app" class="d-none">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand p-3"><img src="assets/logo.svg" alt="" width="36" height="36"><div><div class="brand-name text-white">ST AutoPR</div><div class="brand-sub text-white-50">ICMS-ST Autopeças PR</div></div></div>
+    <nav class="nav flex-column px-2" id="menu"></nav>
+    <div class="mt-auto p-3 small text-white-50" id="user-box"></div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button class="btn btn-sm btn-outline-secondary d-lg-none" id="btn-menu" aria-label="Menu"><i class="bi bi-list"></i></button>
+      <div class="d-flex align-items-center gap-2 ms-lg-0 ms-2"><i class="bi bi-building text-brand"></i>
+        <select id="company-select" class="form-select form-select-sm" style="min-width:230px" aria-label="Empresa"></select>
+        <button class="btn btn-sm btn-outline-brand" id="btn-new-company"><i class="bi bi-plus-lg"></i> Empresa</button></div>
+      <div class="ms-auto d-flex gap-1">
+        <button class="btn btn-sm btn-outline-secondary" id="btn-backup" title="Baixar uma cópia dos seus dados"><i class="bi bi-download"></i> Backup</button>
+        <label class="btn btn-sm btn-outline-secondary mb-0" title="Restaurar dados de um backup"><i class="bi bi-upload"></i> Restaurar<input type="file" id="in-restore" accept=".db" hidden></label>
+        <button class="btn btn-sm btn-outline-danger" id="btn-wipe" title="Apagar todos os dados deste navegador"><i class="bi bi-trash"></i></button>
+      </div>
+    </header>
+    <div class="alert alert-info mx-3 mt-3 mb-0 py-2 small"><i class="bi bi-shield-lock"></i> Tudo roda no seu navegador: os XMLs não saem do seu computador e os dados ficam guardados só neste navegador. Use <b>Backup</b> para guardar uma cópia ou levar para outro computador.</div>
+    <div class="alert alert-warning mx-3 mt-2 mb-0 py-2 small"><i class="bi bi-exclamation-triangle"></i> Resultados dependem dos dados dos XMLs e dos parâmetros cadastrados. Itens <b>preliminares</b> ou <b>pendentes</b> exigem validação jurídica/fiscal humana.</div>
+    <main class="p-3 p-lg-4" id="content"></main>
+  </div>
+</div>
+
+<div class="modal fade" id="modal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+  <div class="modal-header"><h5 class="modal-title" id="modal-title"></h5><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div>
+  <div class="modal-body" id="modal-body"></div><div class="modal-footer" id="modal-footer"></div></div></div></div>
+<div class="toast-container position-fixed bottom-0 end-0 p-3" id="toasts"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/views.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
