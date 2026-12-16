@@ -2,7 +2,7 @@
 
 Aplicação web para **importar NF-e (XML/ZIP), enquadrar autopeças, calcular e auditar o ICMS-ST** devido por empresa destinatária no Paraná em compras interestaduais (principalmente de Santa Catarina), com **memória de cálculo por item**, exportação **Excel/PDF** e trilha de auditoria.
 
-> ⚠️ **Leia antes de usar em produção.** O sistema é uma ferramenta de auditoria, **não substitui análise jurídica**. A tabela de MVA/alíquotas **vem vazia de propósito**: nenhum percentual foi carregado sem confirmação na fonte oficial. Veja [docs/LEGISLACAO.md](docs/LEGISLACAO.md) (fontes consultadas, limitações e pendências).
+> ⚠️ **Leia antes de usar em produção.** O sistema é uma ferramenta de auditoria, **não substitui análise jurídica**. Desde 16/12/2026 o sistema traz uma **base de autopeças SC → PR** (CEST segmento 01, MVA 71,78%, alíquota interna 19,5% desde 13/03/2024), com a fonte de cada linha. Ela entra **pendente de validação** e só gera cálculo definitivo depois que um administrador conferir e clicar em *Validar base de autopeças*. Veja [docs/LEGISLACAO.md](docs/LEGISLACAO.md) (fontes consultadas, limitações e pendências).
 
 ## Como funciona o rigor tributário
 - Cálculo **definitivo** só ocorre quando: enquadramento `CONFIRMADO` + parâmetro vigente na data de emissão + parâmetro marcado **validado juridicamente** (com referência legal).

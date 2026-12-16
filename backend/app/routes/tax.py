@@ -303,3 +303,45 @@ def import_excel():
             erros.append({"linha": linha, "erro": str(e)})
     db.session.commit()
     return jsonify(criados=criados, atualizados=atualizados, erros=erros)
+
+
+@bp.get("/base-autopecas")
+@auth_required
+def base_status():
+    from ..services.base_autopecas import BASE_CODIGO, base_rows
+    rows = base_rows().all()
+    return jsonify(carregada=LegalReference.query.filter_by(codigo=BASE_CODIGO).first() is not None, linhas=len(rows),
+                   confirmadas=sum(1 for c in rows if c.situacao == "CONFIRMADO"),
+                   parametros_validados=sum(1 for c in rows for p in c.parameters if p.validado_juridicamente))
+
+
+@bp.post("/base-autopecas/carregar")
+@admin_required
+def base_load():
+    """Carrega a base (só se ainda não foi carregada neste banco)."""
+    from ..services.base_autopecas import seed_base_autopecas
+    return jsonify(criados=seed_base_autopecas())
+
+
+@bp.post("/base-autopecas/validar")
+@admin_required
+def base_validate():
+    """Validação humana em lote: o usuário declara que conferiu a base na legislação. Fica registrada no histórico."""
+    from ..services.base_autopecas import base_rows
+    d = request.get_json(silent=True) or {}
+    if d.get("confirmo") is not True:
+        return jsonify(error="Confirmação obrigatória"), 400
+    n = 0
+    for c in base_rows().all():
+        c.situacao = "CONFIRMADO"
+        for p in c.parameters:
+            if p.validado_juridicamente:
+                continue
+            db.session.add(TaxParameterHistory(parameter_id=p.id, user_id=g.user.id, action="UPDATE_BEFORE", snapshot=snap_p(p)))
+            p.validado_juridicamente = True
+            p.versao += 1
+            db.session.flush()
+            db.session.add(TaxParameterHistory(parameter_id=p.id, user_id=g.user.id, action="VALIDACAO_LOTE", snapshot=snap_p(p)))
+            n += 1
+    db.session.commit()
+    return jsonify(parametros_validados=n)

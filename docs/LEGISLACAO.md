@@ -10,13 +10,34 @@ Metodologia: nenhum dispositivo, alíquota, MVA, CEST ou NCM foi inventado. Onde
 | SC denunciou os Protocolos ICMS 41/08 e 97/10, efeitos 01/04/2020 | Confirmada na exposição de motivos da SEF/SC (Decreto SC 479/2020) | legislacao.sef.sc.gov.br |
 | Consulta SEFA/PR nº 007/2025 (20/03/2025): trecho lido trata de **MVA reduzida (36,56%) vs 71,78%** para atacadista controlada por fabricante de veículos (arts. 28 a 30 do Anexo IX) | Lida parcialmente | sefanet.pr.gov.br (PDF) |
 
+## Base de autopeças SC → PR já carregada (16/12/2026)
+O sistema carrega sozinho, uma vez por navegador, **154 linhas** de enquadramento (129 itens do CEST segmento 01; uma linha por NCM/SH), cada uma com um parâmetro SC → PR. Código: `backend/app/services/base_autopecas.py`.
+
+| Dado | Valor | Fonte | Vigência | Situação |
+|---|---|---|---|---|
+| CEST, NCM/SH e descrição | Itens 1.0 a 128.0 do segmento 01 | Convênio ICMS 142/2018, Anexo II, seg. 01. O site do CONFAZ não abriu; a lista foi transcrita do RICMS/MG (Anexo XV, Parte 2, item 1, SEF/MG) e conferida item a item com o RICMS/PB (Anexo 05, atualizado em 05/02/2025, SEFAZ/PB). As duas coincidem. | Conforme o convênio | Conferida em duas fontes oficiais; **não** conferida contra a tabela do art. 28 do Anexo IX do RICMS/PR |
+| MVA original | 71,78% | Res. SEFA/PR 571/2019, art. 5º, II (PDF da SEFA/PR, DOE 10.470 de 04/07/2019) | Desde 04/07/2019 | Confirmada |
+| MVA reduzida | 36,56% (não cadastrada) | Res. SEFA/PR 571/2019, art. 5º, I: só saídas de fabricante de veículos (índice de fidelidade, Lei 6.729/1979, art. 8º) ou de fabricante com distribuição exclusiva por contrato de fidelidade | — | Confirmada; fora do padrão |
+| Alíquota interna | 19,5% | Lei 11.580/1996, art. 14, VIII, redação da Lei 21.850/2023 (art. 4º); aplicada na Consulta SEFA 6/2025 | Desde 13/03/2024 | Lida em reprodução; sem parâmetro antes de 13/03/2024 |
+| Alíquota interestadual SC → PR | 12% (4% importados) | Res. Senado 22/1989 e 13/2012 (regra do motor) | — | Texto não conferido |
+| Responsável | Destinatário paranaense | RICMS/PR Anexo IX, art. 11; SC excluída do art. 28 pelo Decreto PR 4.380/2020 (efeitos 01/04/2020) após denunciar os Protocolos 41/2008 e 97/2010 | Desde 01/04/2020 | Art. 11 lido em reprodução (tributa.net) |
+| MVA ajustada | `[(1+MVA)×(1−ALQ inter)/(1−ALQ intra)]−1` = 87,7843% com 12% | RICMS/PR Anexo IX, art. 1º, §5º (Consultas SEFA 6/2025 e 19/2022) | — | Fórmula confirmada; uso pelo destinatário é interpretação (ver abaixo) |
+
+Fora da base: item **86.0** (acendedores, 9613.80.00) e item **110.0** (corrente de transmissão, 7314.50.00) aparecem revogados no MG e vigentes no PB; item **999.0** (residual, sem NCM) não dá para enquadrar por NCM.
+
+Tudo entra como **PENDENTE / não validado**, e o sistema gera **simulação preliminar**. O botão *Validar base de autopeças* (Cadastro tributário, só administrador) marca a base como confirmada e validada depois da sua conferência, com registro no histórico de cada parâmetro.
+
+Interpretações adotadas como padrão (não são afirmação jurídica):
+- O destinatário usa a **MVA ajustada** quando o remetente de SC não é do Simples Nacional, porque o §4º do art. 11 manda usar a MVA original (interna) só para remetente do Simples. Para remetente do Simples, cadastre um parâmetro com `USA_MVA_AJUSTADA=NÃO`.
+- IPI entra na base; dedução do **menor** ICMS entre o destacado e o legal (12% da operação).
+
 ## ⚠️ Divergência com o enunciado do projeto
 O enunciado indica que a Consulta SEFA/PR 007/2025 trata de **aquisições de autopeças de Santa Catarina**. O trecho efetivamente lido trata de outro assunto (MVA reduzida para substituto/atacadista de montadora). **Não foi possível confirmar** que ela cubra o cenário SC→PR; a conferência do texto integral é pendência jurídica.
 
 ## NÃO confirmado (pendências para validação humana)
 1. **Texto do art. 11 do Anexo IX do RICMS/PR** — base da responsabilidade do destinatário paranaense. Não foi lido. Consequências no sistema: a modalidade `DESTINATARIO_MVA_AJUSTADA` implementa apenas a *estrutura geral* de cálculo, e cada parâmetro precisa ser validado por humano antes de gerar resultado definitivo.
-2. **Tabela de MVA ST original por item/CEST/NCM (Resolução SEFA 571/2019 e alterações)** e **alíquota interna** aplicável por item — não carregadas. Valores citados em fontes (ex.: 71,78% e 36,56% na Consulta 7/2025; 19,5% em sites de terceiros) **não foram usados**.
-3. **Lista de itens/CEST/NCM do Convênio ICMS 142/2018 (Anexo de autopeças)** e correspondência com o Anexo IX — não carregadas.
+2. **Texto oficial da tabela do art. 28 do Anexo IX do RICMS/PR**: não lido (o sistema de legislação da SEFA/PR não abriu para leitura automática). Falta confirmar que o PR adota todos os itens do Convênio 142/2018 carregados na base.
+3. **Alíquota interna antes de 13/03/2024** (19% desde 13/03/2023, Lei 21.308/2022; 18% antes): não cadastrada, porque o texto não foi lido. Notas com emissão anterior ficam sem parâmetro.
 4. Se a **MVA ajustada** se aplica no caso do destinatário (art. 11) ou se usa-se a MVA original; se o **IPI** integra a base; qual **ICMS é dedutível** (destacado, legal ou o menor) — são *flags do parâmetro*, não regras fixas no código. O padrão (`MENOR_ENTRE_DESTACADO_E_LEGAL`, IPI integra, MVA ajustada) é conservador e **não é afirmação jurídica**.
 5. **Arredondamento da MVA ajustada**: o motor usa 6 casas decimais na fração (4 em %) e ROUND_HALF_UP em centavos. Confirmar se a legislação/SEFA exige outra precisão.
 6. **Prazos de recolhimento, GNRE/guia e tratamento de crédito** — fora do escopo desta versão.

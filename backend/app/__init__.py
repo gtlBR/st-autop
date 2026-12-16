@@ -50,8 +50,11 @@ def create_app(config_class=Config):
         if not os.environ.get("SKIP_CREATE_ALL") and (app.config.get("TESTING") or app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite")):
             db.create_all()
         from .services.seed import seed_legal_references
+        from .services.base_autopecas import seed_base_autopecas
         try:
             seed_legal_references()
+            if not app.config.get("TESTING"):
+                seed_base_autopecas()
         except Exception:  # tabelas ainda não migradas (primeiro deploy)
             db.session.rollback()
     return app

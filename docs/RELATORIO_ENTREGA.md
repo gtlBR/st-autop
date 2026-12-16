@@ -9,7 +9,7 @@
 - Repositório GitHub, GitHub Pages e Render **não foram criados**: a criação do repositório foi bloqueada pelo modo automático. Não há URLs publicadas.
 
 ## Depende de validação humana / credenciais
-- Tabela de MVA/alíquotas/enquadramentos (vazia de propósito) — ver LEGISLACAO.md.
+- Base de autopeças SC → PR carregada em 16/12/2026, pendente de validação — ver LEGISLACAO.md.
 - Texto do art. 11 do Anexo IX e Consulta SEFA 007/2025 (o trecho lido não trata de SC→PR).
 - Conta Render e variáveis (`CORS_ORIGINS`, `API_URL`).
 
@@ -18,4 +18,4 @@
 - Sem login (cada navegador tem seus dados); botões de Backup, Restaurar e Apagar dados.
 - Mudança no backend: `pandas` passou a ser importado só na importação de Excel (para não pesar o carregamento no navegador). Os 52 testes continuam passando.
 - O fluxo completo (empresa, importação de XML e ZIP, apuração, Excel, PDF, importação do modelo Excel) foi testado no Pyodide 0.27.7.
-- Pendências jurídicas continuam as mesmas (tabela de MVA/alíquotas vazia de propósito; ver LEGISLACAO.md).
+- Pendências jurídicas continuam as mesmas (base de autopeças pendente de validação; tabela do art. 28 do Anexo IX não conferida; ver LEGISLACAO.md).
