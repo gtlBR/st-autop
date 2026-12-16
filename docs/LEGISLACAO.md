@@ -27,8 +27,10 @@ Fora da base: item **86.0** (acendedores, 9613.80.00) e item **110.0** (corrente
 
 Tudo entra como **PENDENTE / não validado**, e o sistema gera **simulação preliminar**. O botão *Validar base de autopeças* (Cadastro tributário, só administrador) marca a base como confirmada e validada depois da sua conferência, com registro no histórico de cada parâmetro.
 
+Como o produto é identificado (desde 16/12/2026): pelo **NCM**. Se o CEST do XML divergir do cadastro ou faltar, o ICMS-ST é calculado mesmo assim e a linha do produto mostra o aviso. CST/CSOSN que indica ST cobrada (10, 30, 70, 201, 202, 203) sem valor de ICMS-ST na nota também gera aviso, sem impedir o cálculo. O resultado aparece **por nota** (tela Apuração e aba "ICMS-ST por nota" do Excel), porque o recolhimento é feito nota a nota.
+
 Interpretações adotadas como padrão (não são afirmação jurídica):
-- O destinatário usa a **MVA ajustada** quando o remetente de SC não é do Simples Nacional, porque o §4º do art. 11 manda usar a MVA original (interna) só para remetente do Simples. Para remetente do Simples, cadastre um parâmetro com `USA_MVA_AJUSTADA=NÃO`.
+- O destinatário usa a **MVA ajustada** quando o remetente de SC não é do Simples Nacional, porque o §4º do art. 11 manda usar a MVA original (interna) só para remetente do Simples. Quando o XML traz **CSOSN** (remetente do Simples Nacional), o sistema usa automaticamente a MVA original, sem ajuste (art. 11, §4º, lido em reprodução), e avisa na linha. A dedução segue o critério cadastrado; sem ICMS destacado, nada é deduzido. **Conferir** esse critério para remetentes do Simples.
 - IPI entra na base; dedução do **menor** ICMS entre o destacado e o legal (12% da operação).
 
 ## ⚠️ Divergência com o enunciado do projeto

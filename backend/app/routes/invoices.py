@@ -27,7 +27,49 @@ def item_row(it, inv, sup, tc):
         "base_st": f(tc.base_st) if tc else None, "icms_proprio": f(tc.icms_proprio) if tc else None,
         "icms_st": f(tc.icms_st) if tc else None, "status": tc.status if tc else "NAO_APURADO",
         "classificacao": tc.classificacao if tc else None, "definitivo": tc.definitivo if tc else False,
+        "avisos": [{"codigo": o.codigo, "severidade": o.severidade, "mensagem": o.mensagem}
+                   for o in (tc.occurrences if tc else []) if o.codigo in AVISOS_LINHA],
     }
+
+
+# Ocorrências mostradas na própria linha do produto (divergências de CEST, CST/CSOSN, alíquota etc.)
+AVISOS_LINHA = {"NCM_CEST_DIVERGENTE", "CEST_AUSENTE", "CST_INCOMPATIVEL", "CST60_ENTRADA", "REMETENTE_SIMPLES",
+                "ALIQUOTA_DIVERGENTE", "BASE_ICMS_INCONSISTENTE", "ST_DIVERGENTE", "BASE_ST_INCONSISTENTE",
+                "DESCRICAO_INCOMPATIVEL", "CFOP_INCOMPATIVEL", "CFOP_REVISAR", "UF_DESTINO", "NCM_NAO_LOCALIZADO"}
+
+
+def resumo_por_nota(company_id, invoice_ids=None):
+    """ICMS-ST apurado separado por nota (o recolhimento é feito nota a nota)."""
+    q = (db.session.query(Invoice, Supplier).join(Supplier, Supplier.id == Invoice.supplier_id)
+         .filter(Invoice.company_id == company_id, Invoice.cancelada.is_(False)))
+    if invoice_ids:
+        q = q.filter(Invoice.id.in_(invoice_ids))
+    notas = q.order_by(Invoice.data_emissao.desc(), Invoice.id.desc()).all()
+    calcs = {}
+    if notas:
+        rows = (db.session.query(InvoiceItem.invoice_id, TaxCalculation)
+                .join(TaxCalculation, (TaxCalculation.item_id == InvoiceItem.id) & (TaxCalculation.is_current.is_(True)))
+                .filter(InvoiceItem.invoice_id.in_([i.id for i, _ in notas])).all())
+        for inv_id, tc in rows:
+            calcs.setdefault(inv_id, []).append(tc)
+    out = []
+    for inv, sup in notas:
+        tcs = calcs.get(inv.id, [])
+        dfn = sum((tc.icms_st or 0) for tc in tcs if tc.definitivo and tc.icms_st is not None)
+        pre = sum((tc.icms_st or 0) for tc in tcs if not tc.definitivo and tc.icms_st is not None)
+        out.append({
+            "invoice_id": inv.id, "numero": inv.numero, "serie": inv.serie, "chave": inv.chave, "fornecedor": sup.razao_social,
+            "uf": inv.emit_uf, "data": inv.data_emissao.isoformat() if inv.data_emissao else None,
+            "v_nf": f(inv.v_nf), "icms_st_destacado": f(inv.v_icms_st), "itens": len(inv.items), "itens_apurados": len(tcs),
+            "itens_calculados": sum(1 for tc in tcs if tc.icms_st is not None),
+            "itens_sem_calculo": sum(1 for tc in tcs if tc.icms_st is None),
+            "icms_st_definitivo": round(float(dfn), 2), "icms_st_preliminar": round(float(pre), 2),
+            "icms_st_total": round(float(dfn + pre), 2),
+            "tudo_definitivo": bool(tcs) and all(tc.definitivo for tc in tcs if tc.icms_st is not None) and any(tc.icms_st is not None for tc in tcs),
+            "divergencias": sum(1 for tc in tcs if tc.status == "VERMELHO"),
+            "apurada": bool(tcs),
+        })
+    return out
 
 
 @bp.post("/import")
@@ -59,10 +101,19 @@ def import_logs(company_id):
 def list_invoices(company_id):
     rows = (db.session.query(Invoice, Supplier).join(Supplier, Supplier.id == Invoice.supplier_id)
             .filter(Invoice.company_id == company_id).order_by(Invoice.data_emissao.desc(), Invoice.id.desc()).limit(1000).all())
+    por = {r["invoice_id"]: r for r in resumo_por_nota(company_id) if r["apurada"]}
     return jsonify([{"id": i.id, "numero": i.numero, "serie": i.serie, "chave": i.chave, "fornecedor": s.razao_social,
                      "uf": i.emit_uf, "data": i.data_emissao.isoformat() if i.data_emissao else None,
                      "v_prod": f(i.v_prod), "v_nf": f(i.v_nf), "v_icms": f(i.v_icms), "v_icms_st": f(i.v_icms_st),
-                     "itens": len(i.items), "status": i.status, "cancelada": i.cancelada} for i, s in rows])
+                     "itens": len(i.items), "status": i.status, "cancelada": i.cancelada,
+                     "icms_st_apurado": por.get(i.id, {}).get("icms_st_total"),
+                     "icms_st_definitivo": por.get(i.id, {}).get("tudo_definitivo", False)} for i, s in rows])
+
+
+@bp.get("/apuracao/por-nota")
+@company_required
+def apuracao_por_nota(company_id):
+    return jsonify(resumo_por_nota(company_id))
 
 
 @bp.get("/invoices/<int:invoice_id>")
@@ -86,9 +137,10 @@ def invoice_detail(company_id, invoice_id):
 @company_required
 def delete_invoice(company_id, invoice_id):
     i = Invoice.query.filter_by(id=invoice_id, company_id=company_id).first_or_404()
-    db.session.delete(i)
+    numero = i.numero
+    db.session.delete(i)  # itens, cálculos e ocorrências saem em cascata
     db.session.commit()
-    return jsonify(ok=True)
+    return jsonify(ok=True, numero=numero)
 
 
 @bp.post("/apuracao")

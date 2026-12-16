@@ -5,6 +5,8 @@ TOL = Decimal("0.05")
 STATUS_ORDER = ["VERMELHO", "AZUL", "AMARELO", "CINZA", "VERDE"]  # prioridade de exibição
 CFOP_COMPRA_INTERESTADUAL_REVENDA = {"6102", "6403", "6404", "6101", "6401", "6405", "6106", "6108", "6401", "6910", "6949", "6152", "6403"}
 CST_COM_ST = {"10", "30", "70", "201", "202", "203", "900", "60", "500"}
+CST_COBRA_ST = {"10", "30", "70", "201", "202", "203"}          # indicam ICMS-ST cobrado nesta operação
+CST_ST_ANTERIOR = {"60", "500"}                                  # ST já retido anteriormente
 
 
 def audit_item(item, cls: dict, calc: dict, cfg=None):
@@ -21,10 +23,11 @@ def audit_item(item, cls: dict, calc: dict, cfg=None):
         add("CFOP_INCOMPATIVEL", "VERMELHO", f"CFOP {item.cfop} incompatível com operação interestadual.")
     elif item.cfop and item.cfop.startswith("6") and item.cfop not in CFOP_COMPRA_INTERESTADUAL_REVENDA:
         add("CFOP_REVISAR", "AMARELO", f"CFOP {item.cfop} fora da lista usual de venda para revenda — revisar a natureza da operação.")
-    if not item.cest and cls["classificacao"] in ("CONFIRMADO", "PENDENTE") and cls.get("rule") and cls["rule"].cest:
-        add("CEST_AUSENTE", "AMARELO", "CEST ausente no XML.")
+    if cls.get("cest_ausente"):
+        add("CEST_AUSENTE", "AMARELO", next((a for a in cls.get("avisos", []) if "ausente" in a), "CEST ausente no XML."))
     if cls.get("divergencia_cest"):
-        add("NCM_CEST_DIVERGENTE", "VERMELHO", "Divergência entre NCM e CEST em relação ao cadastro.")
+        add("NCM_CEST_DIVERGENTE", "VERMELHO", next((a for a in cls.get("avisos", []) if "diverge" in a),
+                                                    "CEST do XML diverge do cadastro para este NCM."))
     for m in cls.get("motivos", []):
         if "Descrição" in m:
             add("DESCRICAO_INCOMPATIVEL", "AMARELO", m)
@@ -37,16 +40,24 @@ def audit_item(item, cls: dict, calc: dict, cfg=None):
     elif c == "NAO_ENQUADRADO":
         add("NAO_ENQUADRADO", "VERDE", "Cadastrado como não sujeito à ST.")
 
+    tipo = "CSOSN" if (item.cst or "") and len(item.cst) == 3 else "CST"
+    sujeito = bool(cls.get("rule")) and c in ("CONFIRMADO", "PENDENTE")
     if st_dest > 0:
         add("ST_DESTACADO", "AZUL", f"ICMS-ST destacado ({st_dest}) — validar retenção, base e recolhimento; evitar duplicidade.")
         if item.cst and item.cst not in CST_COM_ST:
-            add("CST_INCOMPATIVEL", "VERMELHO", f"CST {item.cst} incompatível com ICMS-ST destacado.")
+            add("CST_INCOMPATIVEL", "VERMELHO", f"{tipo} {item.cst} incompatível com ICMS-ST destacado.")
         if item.v_bc_icms_st in (None, 0) or Decimal(item.v_bc_icms_st or 0) <= 0:
             add("BASE_ST_INCONSISTENTE", "VERMELHO", "ICMS-ST destacado sem base de cálculo ST.")
-    elif item.cst in ("10", "30", "70", "201", "202", "203") and st_dest == 0:
-        add("CST_INCOMPATIVEL", "VERMELHO", f"CST {item.cst} indica ST retida, mas não há valor de ICMS-ST.")
-    if item.cst == "60":
-        add("CST60_ENTRADA", "AMARELO", "CST 60 (ST anteriormente retida) em compra de SC: confirmar retenção anterior.")
+    elif item.cst in CST_COBRA_ST:
+        add("CST_INCOMPATIVEL", "VERMELHO",
+            f"{tipo} {item.cst} indica ICMS-ST cobrado na nota, mas a nota não traz valor de ICMS-ST. "
+            "O ICMS-ST foi calculado pelo NCM, como devido pelo destinatário.")
+    if item.cst in CST_ST_ANTERIOR:
+        add("CST60_ENTRADA", "AMARELO",
+            f"{tipo} {item.cst} (ICMS-ST retido anteriormente) em compra de SC: confirmar a retenção antes de recolher o valor calculado.")
+    if sujeito and tipo == "CSOSN" and calc.get("calculado"):
+        add("REMETENTE_SIMPLES", "VERDE",
+            "Remetente do Simples Nacional: usada a MVA original (sem ajuste). A dedução segue o critério cadastrado (menor entre o ICMS destacado e o legal); sem ICMS destacado, nada é deduzido. Conferir.")
 
     if cls.get("rule") and cls["classificacao"] != "NAO_LOCALIZADO" and st_dest == 0 and calc.get("calculado"):
         add("ST_SEM_RETENCAO", "AMARELO" if not calc["definitivo"] else "VERDE",
@@ -74,5 +85,5 @@ def audit_item(item, cls: dict, calc: dict, cfg=None):
         status = "VERDE" if calc.get("definitivo") else "AMARELO"
     if status == "VERDE" and not calc.get("definitivo") and c != "NAO_ENQUADRADO":
         status = "AMARELO"
-    occ = [o for o in occ if o["severidade"] != "VERDE" or o["codigo"] in ("ST_SEM_RETENCAO",)]
+    occ = [o for o in occ if o["severidade"] != "VERDE" or o["codigo"] in ("ST_SEM_RETENCAO", "REMETENTE_SIMPLES")]
     return status, occ

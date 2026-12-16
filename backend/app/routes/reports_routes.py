@@ -3,7 +3,7 @@ from flask import Blueprint, Response, g, request
 from ..models import Invoice, LegalReference
 from ..reports import build_excel, build_pdf
 from ..utils.auth import company_required
-from .invoices import item_row, items_query
+from .invoices import item_row, items_query, resumo_por_nota
 
 bp = Blueprint("reports", __name__, url_prefix="/api/companies/<int:company_id>/export")
 
@@ -31,7 +31,8 @@ def _collect(company_id):
 @company_required
 def xlsx(company_id):
     rows, tot, mem = _collect(company_id)
-    data = build_excel(g.company, rows, tot, mem)
+    ids = sorted({r["invoice_id"] for r in rows})
+    data = build_excel(g.company, rows, tot, mem, resumo_por_nota(company_id, ids) if ids else [])
     return Response(data, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": "attachment; filename=apuracao_icms_st.xlsx"})
 

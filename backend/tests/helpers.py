@@ -32,7 +32,10 @@ def make_nfe(n=1, items=None, dest=DEST_CNPJ, emit=EMIT_CNPJ, uf_emit="SC", uf_d
     for i, it in enumerate(items, 1):
         it = {**DEFAULT_ITEM, **it}
         st = ""
-        if it.get("vicmsst"):
+        if it.get("csosn"):  # emitente do Simples Nacional
+            stt = f"<vBCST>{it['vbcst'] or '0'}</vBCST><pICMSST>19.5</pICMSST><vICMSST>{it['vicmsst']}</vICMSST>" if it.get("vicmsst") else ""
+            cst_tag = f"<ICMSSN{it['csosn']}><orig>{it['orig']}</orig><CSOSN>{it['csosn']}</CSOSN>{stt}</ICMSSN{it['csosn']}>"
+        elif it.get("vicmsst"):
             cst_tag = f"<ICMS10><orig>{it['orig']}</orig><CST>10</CST><vBC>{it['vbc']}</vBC><pICMS>{it['picms']}</pICMS><vICMS>{it['vicms']}</vICMS><vBCST>{it['vbcst'] or '0'}</vBCST><pICMSST>19.5</pICMSST><vICMSST>{it['vicmsst']}</vICMSST></ICMS10>"
         else:
             cst_tag = f"<ICMS00><orig>{it['orig']}</orig><CST>{it['cst']}</CST><vBC>{it['vbc']}</vBC><pICMS>{it['picms']}</pICMS><vICMS>{it['vicms']}</vICMS></ICMS00>"

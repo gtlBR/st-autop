@@ -70,17 +70,46 @@ def test_base_gera_simulacao_e_vira_definitiva_so_apos_validacao(app, client, au
     assert it["totais"]["icms_st_calculado"] == 295.11
 
 
-def test_cest_errado_e_data_sem_parametro_ficam_pendentes(app, client, auth, company):
+def test_cest_errado_calcula_pelo_ncm_com_aviso_e_data_sem_parametro_nao(app, client, auth, company):
     seed_base_autopecas()
     cid = company["id"]
     notas = [("1.xml", make_nfe(1, [dict(ncm="87083090", cest="0100100")])),               # CEST de catalisador em NCM 8708
              ("2.xml", make_nfe(2, [dict(ncm="87083090", cest="0107500")], dh="2024-01-10T10:00:00-03:00"))]  # antes de 13/03/2024
     _upload(client, auth, cid, notas)
     client.post(f"/api/companies/{cid}/apuracao", json={}, headers=auth)
-    itens = client.get(f"/api/companies/{cid}/items", headers=auth).get_json()["itens"]
-    assert len(itens) == 2
-    for i in itens:
-        assert not i["definitivo"] and i["icms_st"] is None
+    itens = {i["nf"]: i for i in client.get(f"/api/companies/{cid}/items", headers=auth).get_json()["itens"]}
+    assert itens["1"]["icms_st"] == 295.11 and not itens["1"]["definitivo"]
+    assert any(a["codigo"] == "NCM_CEST_DIVERGENTE" for a in itens["1"]["avisos"])
+    assert itens["2"]["icms_st"] is None and not itens["2"]["definitivo"]
+
+
+def test_csosn_202_calcula_por_nota_e_exclui(app, client, auth, company):
+    seed_base_autopecas()
+    cid = company["id"]
+    simples = dict(ncm="87083090", cest="0107500", csosn="202", vbc="0.00", picms="0.00", vicms="0.00")
+    notas = [("1.xml", make_nfe(1, [dict(ncm="87083090", cest="0107500")])),
+             ("2.xml", make_nfe(2, [simples, {**simples, "cprod": "P2", "vprod": "500.00", "vfrete": "0.00", "vipi": "0.00"}]))]
+    _upload(client, auth, cid, notas)
+    client.post(f"/api/companies/{cid}/apuracao", json={}, headers=auth)
+    itens = [i for i in client.get(f"/api/companies/{cid}/items", headers=auth).get_json()["itens"] if i["nf"] == "2"]
+    assert len(itens) == 2 and all(i["cst"] == "202" and i["icms_st"] is not None for i in itens)
+    assert all(any(a["codigo"] == "CST_INCOMPATIVEL" for a in i["avisos"]) for i in itens)
+    # Simples: MVA original 71,78%, sem dedução (sem ICMS destacado)
+    # item 1: 1150 x 1,7178 = 1975,47; x 19,5% = 385,22 | item 2: 500 x 1,7178 = 858,90; x 19,5% = 167,49
+    por = {r["numero"]: r for r in client.get(f"/api/companies/{cid}/apuracao/por-nota", headers=auth).get_json()}
+    assert por["2"]["icms_st_preliminar"] == 552.71 and por["2"]["itens_calculados"] == 2
+    assert por["1"]["icms_st_preliminar"] == 295.11 and por["1"]["icms_st_total"] == 295.11
+    inv = {i["numero"]: i for i in client.get(f"/api/companies/{cid}/invoices", headers=auth).get_json()}
+    assert inv["2"]["icms_st_apurado"] == 552.71
+    # excluir a nota 2 tira itens e cálculos; a nota pode ser enviada de novo
+    r = client.delete(f"/api/companies/{cid}/invoices/{inv['2']['id']}", headers=auth)
+    assert r.status_code == 200 and r.get_json()["numero"] == "2"
+    assert {i["nf"] for i in client.get(f"/api/companies/{cid}/items", headers=auth).get_json()["itens"]} == {"1"}
+    assert [r["numero"] for r in client.get(f"/api/companies/{cid}/apuracao/por-nota", headers=auth).get_json()] == ["1"]
+    res = _upload(client, auth, cid, [notas[1]]).get_json()
+    assert res["resumo"].get("OK") == 1
+    x = client.get(f"/api/companies/{cid}/export/xlsx", headers=auth)
+    assert x.status_code == 200
 
 
 def test_analista_nao_valida_base(app, client, auth):

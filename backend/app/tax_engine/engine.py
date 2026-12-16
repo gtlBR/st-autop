@@ -21,6 +21,12 @@ CENT = Decimal("0.01")
 MVA_AJ_PLACES = Decimal("0.000001")  # 4 casas em % — PENDENTE de confirmação jurídica (ver docs/LEGISLACAO.md)
 S_SE = {"SP", "RJ", "MG", "PR", "SC", "RS"}
 IMPORTADO = {"1", "2", "3", "8"}  # Res. Senado 13/2012 → 4%
+CSOSN = {"101", "102", "103", "201", "202", "203", "300", "400", "500", "900"}  # remetente do Simples Nacional
+
+
+def remetente_simples(cst: Optional[str]) -> bool:
+    """O XML traz CSOSN (3 dígitos) em vez de CST quando o emitente é do Simples Nacional (CRT 1)."""
+    return (cst or "").strip() in CSOSN
 
 
 def q2(v: Decimal) -> Decimal:
@@ -122,21 +128,24 @@ def classify_item(item: ItemInput, rules: list) -> dict:
     ncm = (item.ncm or "").strip()
     cands = [r for r in rules if ncm and ncm.startswith(r.ncm)]
     if not cands:
-        return {"classificacao": "NAO_LOCALIZADO", "rule": None, "param": None,
+        return {"classificacao": "NAO_LOCALIZADO", "rule": None, "param": None, "avisos": [],
                 "motivos": ["NCM não localizado na tabela cadastrada — não implica ausência de ST; requer análise."]}
     cands.sort(key=lambda r: (len(r.ncm), 1 if r.cest else 0), reverse=True)
-    motivos = []
-    # preferir candidato cujo CEST coincide
+    motivos, avisos = [], []
+    divergencia_cest = cest_ausente = False
+    # O produto é identificado pelo NCM. O CEST serve para escolher entre candidatos e, se divergir,
+    # gera apenas aviso na linha (o cálculo segue pelo NCM).
     chosen = next((r for r in cands if r.cest and item.cest and r.cest == item.cest), None)
     if chosen is None:
-        chosen = next((r for r in cands if not r.cest), None)
-    if chosen is None:
-        chosen = cands[0]
-        if not item.cest:
-            motivos.append("CEST ausente no XML (obrigatório para o enquadramento cadastrado).")
-        else:
-            motivos.append(f"Divergência NCM/CEST: XML={item.cest}, cadastro={chosen.cest}.")
-        return {"classificacao": "PENDENTE", "rule": chosen, "param": None, "motivos": motivos, "divergencia_cest": bool(item.cest)}
+        chosen = next((r for r in cands if not r.cest), None) or cands[0]
+        if chosen.cest:
+            if not item.cest:
+                cest_ausente = True
+                avisos.append(f"CEST ausente no XML; o cadastro deste NCM indica CEST {chosen.cest}. Cálculo feito pelo NCM.")
+            else:
+                divergencia_cest = True
+                avisos.append(f"CEST do XML ({item.cest}) diverge do cadastro para este NCM ({chosen.cest}). Cálculo feito pelo NCM.")
+    extra = {"avisos": avisos, "divergencia_cest": divergencia_cest, "cest_ausente": cest_ausente}
     if chosen.palavras_chave:
         d = _norm(item.descricao)
         if not any(_norm(k) in d for k in chosen.palavras_chave):
@@ -145,7 +154,7 @@ def classify_item(item: ItemInput, rules: list) -> dict:
         motivos.append(f"Destinação ({item.finalidade}) diferente da cadastrada ({chosen.destinacao}).")
     if chosen.situacao == "NAO_ENQUADRADO" and not motivos:
         return {"classificacao": "NAO_ENQUADRADO", "rule": chosen, "param": None,
-                "motivos": ["Enquadramento cadastrado como NÃO sujeito à ST."]}
+                "motivos": ["Enquadramento cadastrado como NÃO sujeito à ST."], **extra}
     if chosen.situacao != "CONFIRMADO":
         motivos.append("Enquadramento cadastrado com situação pendente de validação.")
     # vigência / parâmetro
@@ -156,8 +165,8 @@ def classify_item(item: ItemInput, rules: list) -> dict:
     if param is None:
         motivos.append("Nenhum parâmetro tributário vigente na data de emissão para o par de UFs.")
     if motivos:
-        return {"classificacao": "PENDENTE", "rule": chosen, "param": param, "motivos": motivos}
-    return {"classificacao": "CONFIRMADO", "rule": chosen, "param": param, "motivos": []}
+        return {"classificacao": "PENDENTE", "rule": chosen, "param": param, "motivos": motivos, **extra}
+    return {"classificacao": "CONFIRMADO", "rule": chosen, "param": param, "motivos": [], **extra}
 
 
 def calculate_item(item: ItemInput, cls: dict) -> dict:
@@ -172,9 +181,8 @@ def calculate_item(item: ItemInput, cls: dict) -> dict:
     if param.aliquota_interna is None or (param.mva_original is None and param.mva_ajustada_fixa is None):
         out["motivo_nao_calculo"] = "Parâmetro incompleto (alíquota interna/MVA ausentes) — cálculo não realizado."
         return out
-    if cls["classificacao"] == "PENDENTE" and not (rule.situacao == "PENDENTE" or not param.validado):
-        out["motivo_nao_calculo"] = "Classificação pendente de validação — cálculo definitivo bloqueado."
-        return out
+    # Classificação PENDENTE (descrição, destinação ou cadastro não validado) ainda é calculada,
+    # como simulação preliminar (definitivo=False), para o usuário ver o valor com o aviso na linha.
 
     valor_operacao = D(item.v_prod) - D(item.v_desc)
     despesas = D(item.v_frete) + D(item.v_seg) + D(item.v_outro)
@@ -183,7 +191,12 @@ def calculate_item(item: ItemInput, cls: dict) -> dict:
 
     aq_inter, aq_inter_fonte = aliquota_interestadual_legal(item.uf_origem, item.uf_destino, item.origem, param.aliquota_interestadual)
     aq_int = D(param.aliquota_interna)
-    if param.usa_mva_ajustada:
+    simples = remetente_simples(item.cst)
+    if param.usa_mva_ajustada and simples and param.mva_original is not None:
+        mva = D(param.mva_original)
+        mva_formula = (f"MVA original, sem ajuste: remetente do Simples Nacional (CSOSN {item.cst}), "
+                       "RICMS/PR Anexo IX, art. 11, §4º (texto lido em reprodução; conferir)")
+    elif param.usa_mva_ajustada:
         if param.mva_ajustada_fixa is not None:
             mva, mva_formula = D(param.mva_ajustada_fixa), "MVA ajustada fixa cadastrada"
         else:
@@ -234,6 +247,7 @@ def calculate_item(item: ItemInput, cls: dict) -> dict:
                           "item_convenio_142_2018": rule.item_convenio_142, "item_anexo_ix": rule.item_anexo_ix},
         "arredondamento": "ROUND_HALF_UP, 2 casas na base e no imposto; MVA ajustada com 6 casas decimais (fração)",
         "retido_origem": retido, "icms_st_destacado_nf": str(item.v_icms_st or 0),
+        "cst_csosn": item.cst, "remetente_simples_nacional": simples,
         "modo": "CONFERENCIA_DO_ST_DESTACADO (valor devido pelo destinatário = 0 para evitar duplicidade)" if retido else "APURACAO_DESTINATARIO",
         "resultado_validacao": "VALIDADO" if definitivo else "PENDENTE DE VALIDAÇÃO JURÍDICA",
     }

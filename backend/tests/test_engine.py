@@ -122,11 +122,19 @@ def test_ncm_nao_localizado():
     assert "não implica" in cls["motivos"][0]
 
 
-def test_cest_ausente_e_divergente():
-    cls, _ = run(item(cest=None), [rule()])
-    assert cls["classificacao"] == "PENDENTE" and "CEST ausente" in cls["motivos"][0]
-    cls, _ = run(item(cest="9999999"), [rule()])
-    assert cls["classificacao"] == "PENDENTE" and cls["divergencia_cest"]
+def test_cest_ausente_e_divergente_calcula_pelo_ncm_com_aviso():
+    cls, c = run(item(cest=None), [rule()])
+    assert cls["classificacao"] == "CONFIRMADO" and cls["cest_ausente"] and "CEST ausente" in cls["avisos"][0]
+    assert c["calculado"] and c["icms_st"] == D("228.20")
+    cls, c = run(item(cest="9999999"), [rule()])
+    assert cls["divergencia_cest"] and "diverge" in cls["avisos"][0] and c["icms_st"] == D("228.20")
+
+
+def test_remetente_simples_usa_mva_original():
+    # CSOSN 202 sem ST destacado: BC 1150 x (1 + 0,40) = 1610,00; x 20% = 322,00; dedução = menor(0, 126) = 0 -> 322,00
+    cls, c = run(item(cst="202", v_icms=D("0"), v_bc_icms=D("0"), p_icms=D("0")), [rule()])
+    assert c["mva"] == D("0.40") and c["base_st"] == D("1610.00") and c["icms_st"] == D("322.00")
+    assert c["memoria"]["remetente_simples_nacional"] is True and "Simples" in c["memoria"]["mva_formula"]
 
 
 def test_descricao_incompativel():

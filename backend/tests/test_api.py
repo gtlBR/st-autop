@@ -106,7 +106,8 @@ def test_fluxo_completo_importacao_apuracao_exportacao(client, auth, company):
     x = client.get(f"/api/companies/{cid}/export/xlsx", headers=auth)
     assert x.status_code == 200
     wb = load_workbook(io.BytesIO(x.data))
-    assert wb.sheetnames[:2] == ["Apuração", "Memória de cálculo"]
+    assert wb.sheetnames[:3] == ["ICMS-ST por nota", "Apuração", "Memória de cálculo"]
+    assert 228.2 in [c.value for row in wb["ICMS-ST por nota"].iter_rows(min_row=5, max_row=6) for c in row]
     vals = [c.value for row in wb["Apuração"].iter_rows(min_row=5, max_row=6) for c in row]
     assert 228.2 in vals
     # PDF
