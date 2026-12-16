@@ -40,7 +40,7 @@ const Views = {
       <div class="mt-3 d-flex gap-2"><button class="btn btn-brand" id="btn-up" disabled><i class="bi bi-upload"></i> Enviar <span id="nsel"></span></button></div></div>
       <div id="imp-result"></div><div class="panel mt-3"><h6>Histórico de importações</h6><div id="logs"></div></div>`;
     const fi = el.querySelector("#fi"), dz = el.querySelector("#dz"); let files = [];
-    const setFiles = (fl) => { files = [...fl]; el.querySelector("#nsel").textContent = files.length ? `(${files.length})` : ""; el.querySelector("#btn-up").disabled = !files.length; };
+    const setFiles = (fl) => { files = [...fl]; const ns = el.querySelector("#nsel"); if (ns) ns.textContent = files.length ? `(${files.length})` : ""; el.querySelector("#btn-up").disabled = !files.length; };
     dz.onclick = () => fi.click(); fi.onchange = () => setFiles(fi.files);
     dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("drag"); }; dz.ondragleave = () => dz.classList.remove("drag");
     dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("drag"); setFiles(e.dataTransfer.files); };
@@ -54,8 +54,8 @@ const Views = {
       try {
         const r = await API.req(`/api/companies/${cid}/import`, { method: "POST", body: fd });
         el.querySelector("#imp-result").innerHTML = `<div class="alert alert-info">${Object.entries(r.resumo).map(([k, v]) => `<b>${esc(k)}</b>: ${v}`).join(" · ")} — <a href="#notas" class="alert-link">conferir notas</a></div>`;
-        setFiles([]); fi.value = ""; loadLogs();
-      } catch (e) { App.toast(e.message, "danger"); } finally { b.innerHTML = '<i class="bi bi-upload"></i> Enviar <span id="nsel"></span>'; }
+        b.innerHTML = '<i class="bi bi-upload"></i> Enviar <span id="nsel"></span>'; setFiles([]); fi.value = ""; loadLogs();
+      } catch (e) { App.toast(e.message, "danger"); b.innerHTML = '<i class="bi bi-upload"></i> Enviar <span id="nsel"></span>'; b.disabled = !files.length; }
     };
     loadLogs();
   },
@@ -104,7 +104,7 @@ const Views = {
     const qs = () => new URLSearchParams({ ...st.f, sort: st.sort, dir: st.dir, page: st.page, size: st.size }).toString();
     const load = async () => {
       const r = await API.req(`/api/companies/${cid}/items?${qs()}`);
-      el.querySelector("#tbody").innerHTML = r.itens.map((i) => `<tr style="cursor:pointer" data-id="${i.item_id}"><td>${esc(i.nf)}</td><td>${esc(i.fornecedor)}</td><td>${fdate(i.data)}</td><td>${esc(i.produto)}${(i.avisos || []).map((a) => `<div class="small ${a.severidade === "VERMELHO" ? "text-danger" : a.severidade === "AMARELO" ? "text-warning-emphasis" : "text-muted"}"><i class="bi ${a.severidade === "VERMELHO" ? "bi-exclamation-triangle-fill" : "bi-info-circle"}"></i> ${esc(a.mensagem)}</div>`).join("")}</td><td>${esc(i.ncm)}</td><td>${esc(i.cest || "—")}</td><td>${esc(i.cfop)}</td><td>${esc(i.cst)}</td><td class="text-end">${money(i.valor_produto)}</td><td>${pct(i.mva)}</td><td>${pct(i.aliquota_interna)}</td><td class="text-end">${money(i.base_st)}</td><td class="text-end">${money(i.icms_proprio)}</td><td class="text-end fw-semibold">${money(i.icms_st)}${i.icms_st !== null && !i.definitivo ? ' <span title="Simulação preliminar" class="text-warning">●</span>' : ""}</td><td>${badge(i.status)}</td></tr>`).join("") || '<tr><td colspan="15" class="text-muted p-3">Nenhum item. Importe XMLs e execute a apuração.</td></tr>';
+      el.querySelector("#tbody").innerHTML = r.itens.map((i) => `<tr style="cursor:pointer" data-id="${i.item_id}"><td>${esc(i.nf)}</td><td>${esc(i.fornecedor)}</td><td>${fdate(i.data)}</td><td style="min-width:320px">${esc(i.produto)}${(i.avisos || []).map((a) => `<div class="small ${a.severidade === "VERMELHO" ? "text-danger" : a.severidade === "AMARELO" ? "text-warning-emphasis" : "text-muted"}"><i class="bi ${a.severidade === "VERMELHO" ? "bi-exclamation-triangle-fill" : "bi-info-circle"}"></i> ${esc(a.mensagem)}</div>`).join("")}</td><td>${esc(i.ncm)}</td><td>${esc(i.cest || "—")}</td><td>${esc(i.cfop)}</td><td>${esc(i.cst)}</td><td class="text-end">${money(i.valor_produto)}</td><td>${pct(i.mva)}</td><td>${pct(i.aliquota_interna)}</td><td class="text-end">${money(i.base_st)}</td><td class="text-end">${money(i.icms_proprio)}</td><td class="text-end fw-semibold">${money(i.icms_st)}${i.icms_st !== null && !i.definitivo ? ' <span title="Simulação preliminar" class="text-warning">●</span>' : ""}</td><td>${badge(i.status)}</td></tr>`).join("") || '<tr><td colspan="15" class="text-muted p-3">Nenhum item. Importe XMLs e execute a apuração.</td></tr>';
       const t = r.totais;
       el.querySelector("#totais").innerHTML = [["Itens na lista", r.total], ["Pendentes de revisão", t.pendentes], ["Com divergência", t.divergencias]].map(([l, v]) => `<div class="col-6 col-md"><div class="card-kpi py-2"><div class="lbl">${l}</div><div class="fw-bold text-brand">${v}</div></div></div>`).join("");
       el.querySelector("#pginfo").textContent = `${r.total} itens · página ${r.page}/${Math.max(1, Math.ceil(r.total / r.size))}`;
