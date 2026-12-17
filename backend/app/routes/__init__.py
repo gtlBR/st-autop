@@ -4,5 +4,6 @@ def register_blueprints(app):
     from .invoices import bp as inv_bp
     from .tax import bp as tax_bp
     from .reports_routes import bp as rep_bp
-    for b in (auth_bp, comp_bp, inv_bp, tax_bp, rep_bp):
+    from .guias import bp as guias_bp
+    for b in (auth_bp, comp_bp, inv_bp, tax_bp, rep_bp, guias_bp):
         app.register_blueprint(b)

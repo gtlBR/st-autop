@@ -287,3 +287,24 @@ class ImportLog(db.Model):
     message = db.Column(db.String(500))
     chave = db.Column(db.String(44))
     created_at = db.Column(db.DateTime(timezone=True), default=_now)
+
+
+class GuiaRegistro(db.Model):
+    """Registro LOCAL de uma guia que o próprio usuário gerou no portal oficial (o ST AutoPR não gera guias)."""
+    __tablename__ = "guias_registradas"
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey("companies.id"), nullable=False, index=True)
+    escopo = db.Column(db.String(10), nullable=False)  # PERIODO | OPERACAO
+    competencia = db.Column(db.String(7), index=True)  # AAAA-MM (escopo PERIODO)
+    invoice_id = db.Column(db.Integer, db.ForeignKey("invoices.id", ondelete="CASCADE"), index=True)  # escopo OPERACAO
+    nf_numero = db.Column(db.String(12))
+    nf_chave = db.Column(db.String(44))
+    tipo = db.Column(db.String(6), nullable=False)  # GR-PR | GNRE
+    codigo_receita = db.Column(db.String(20))
+    numero = db.Column(db.String(60))
+    data_emissao = db.Column(db.Date)
+    vencimento = db.Column(db.Date)
+    valor = db.Column(db.Numeric(18, 2), nullable=False)
+    valor_calculado = db.Column(db.Numeric(18, 2))
+    valor_alterado = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), default=_now)

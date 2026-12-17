@@ -48,6 +48,20 @@ Desde 17/12/2026 o cadastro tributário tem **uma linha por NCM/CEST**, sem par 
 
 Consulta de CNPJ e CEP no cadastro da empresa: feita **no navegador**, só com o número digitado, em BrasilAPI e, se falhar, Minha Receita; o CEP vai ao ViaCEP. A ReceitaWS não foi usada porque não permite chamada direta do navegador (sem servidor não há como contornar). Nenhum dado de XML sai do navegador.
 
+## Guia de ICMS-ST (GR-PR/GNRE): o que o sistema faz e o que assumiu (17/12/2026)
+O ST AutoPR **não gera guia**, código de barras, linha digitável ou Pix e **não acessa o portal**. O botão "Emitir guia" só organiza os dados para você conferir e digitar/colar no portal oficial, que abre em outra aba sem nenhum dado. O registro da guia que você gerou fica só neste navegador (incluído no Backup).
+
+- **Quando o botão fica disponível:** só com valor definitivo, ou seja, todos os itens da nota (ou de todas as notas do período) calculados com cadastro validado. Com prévia ou pendência, o sistema mostra o motivo e um resumo marcado "prévia, não usar para recolhimento". Nota com ST destacado ou retido no XML aparece como "nada a recolher".
+- **Período:** competência = mês da data de entrada da NF-e; quando o XML não traz a entrada, mês da emissão. **Assumido, validar.**
+- **Códigos de receita sugeridos (editáveis, nenhum confirmado para o ICMS-ST devido pelo destinatário paranaense):**
+  - GR-PR mensal: **101-5** "Regime Mensal de Apuração - EFD/ICMS, GIA-ST ou DeSTDA" (lista da página Instruções de preenchimento da GR-PR, SEFA/PR).
+  - GR-PR por operação: **122-8** "Recolhimento Antecipado - Entradas de Outros Estados" (mesma lista). É código de antecipação; não confirmamos que serve para ICMS-ST.
+  - GNRE por apuração: **100048** (10004-8) "ICMS Substituição Tributária por Apuração"; GNRE por operação: **100099** (10009-9) "ICMS Substituição Tributária por Operação" (tabela nacional da GNRE, conforme portal da SEFAZ/RJ).
+  - A última escolha de cada empresa fica lembrada.
+- **Vencimento sugerido (editável, não é prazo legal confirmado):** por operação, a data de hoje; mensal, dia 9 do mês seguinte à competência (dia usado pelo Convênio ICMS 81/1993 para o substituto remetente, não confirmado para o destinatário); se essa data já passou, hoje.
+- **Portais:** GR-PR em https://arrecadacao.fazenda.pr.gov.br/ e GNRE em https://www.gnre.pe.gov.br/gnre/index.html (endereço indicado pela SEFA/PR na página Emissão da GNRE).
+- **Valor:** vem do cálculo; alterar exige confirmação e o registro guarda o calculado e o informado. A apuração mostra "guia registrada" ou "sem guia registrada" e avisa quando o total registrado difere do calculado.
+
 ## ⚠️ Divergência com o enunciado do projeto
 O enunciado indica que a Consulta SEFA/PR 007/2025 trata de **aquisições de autopeças de Santa Catarina**. O trecho efetivamente lido trata de outro assunto (MVA reduzida para substituto/atacadista de montadora). **Não foi possível confirmar** que ela cubra o cenário SC→PR; a conferência do texto integral é pendência jurídica.
 

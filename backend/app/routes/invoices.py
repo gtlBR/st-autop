@@ -190,6 +190,8 @@ def invoice_detail(company_id, invoice_id):
 def delete_invoice(company_id, invoice_id):
     i = Invoice.query.filter_by(id=invoice_id, company_id=company_id).first_or_404()
     numero = i.numero
+    from ..models import GuiaRegistro
+    GuiaRegistro.query.filter_by(company_id=company_id, invoice_id=i.id).delete()  # registros locais da guia desta nota
     db.session.delete(i)  # itens, cálculos e ocorrências saem em cascata
     db.session.commit()
     return jsonify(ok=True, numero=numero)
