@@ -36,7 +36,7 @@ SUGESTOES = {
     },
 }
 PORTAIS = {
-    "GR-PR": {"nome": "Emissão de GR-PR da Sefa PR", "botao": "Abrir emissão da GR-PR", "url": "https://emitirgrpr.sefa.pr.gov.br/arrecadacao/emitir/guiatela"},
+    "GR-PR": {"nome": "emissão de GR-PR da Sefa PR", "botao": "Abrir emissão da GR-PR", "url": "https://emitirgrpr.sefa.pr.gov.br/arrecadacao/emitir/guiatela"},
     "GNRE": {"nome": "página da GNRE na Fazenda PR", "botao": "Abrir página da GNRE", "url": "https://www.fazenda.pr.gov.br/Pagina/Emissao-da-guia-nacional-de-recolhimento-de-tributos-estaduais-GNRE"},
 }
 DIA_VENCIMENTO_MENSAL = 9  # sugestão, ver vencimento_sugerido()

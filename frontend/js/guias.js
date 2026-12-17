@@ -52,11 +52,11 @@ const Guia = {
       ? "Na versão gratuita você copia os dados digitáveis e gera a guia no site oficial da Sefa PR ou da GNRE."
       : `A versão gratuita abre os dados digitáveis ${Guia.Demo.LIMITE} vezes por dia neste navegador. O contador volta a zero à meia-noite.`;
     App.modal("ST AutoPR Pro <span class=\"badge text-bg-warning align-middle\">DEMONSTRAÇÃO</span>", `
-      <div class="alert alert-warning small py-2"><i class="bi bi-cone-striped"></i> <b>Tela de demonstração.</b> A versão paga ainda não existe: nada é cobrado, não há campos de pagamento e nenhum dado é coletado ou enviado.</div>
+      <div class="alert alert-warning small py-2"><i class="bi bi-info-circle"></i> <b>Tela de demonstração.</b> A versão paga ainda não existe: nada é cobrado, não há campos de pagamento e nenhum dado é coletado ou enviado.</div>
       <h6 class="fw-semibold">${esc(titulo)}</h6><p class="small">${esc(texto)}</p>
       <div class="border rounded p-3 small"><div class="fw-semibold mb-1">Plano Pro (ilustrativo)</div>
         <ul class="mb-2"><li>Dados digitáveis sem limite diário</li><li>Imprimir guia</li><li>Valor: a definir</li></ul>
-        <button class="btn btn-brand btn-sm" type="button" disabled>Assinar (indisponível na demonstração)</button></div>`,
+        <button class="btn btn-secondary btn-sm" type="button" disabled>Assinar (indisponível na demonstração)</button></div>`,
       `<button class="btn btn-outline-secondary btn-sm" id="g-zerar" type="button" title="Só para apresentar o recurso de novo">Zerar contador da demonstração</button><button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Fechar</button>`);
     document.querySelector("#g-zerar").onclick = () => { Guia.Demo.zerar(); App.toast(`Contador zerado: ${Guia.Demo.LIMITE} acessos gratuitos de novo hoje.`, "info"); };
   },
@@ -88,7 +88,7 @@ const Guia = {
       <input class="form-control" id="${id}" value="${esc(val)}" readonly><button class="btn btn-outline-secondary" type="button" data-copy="${id}" title="Copiar"><i class="bi bi-clipboard"></i></button></div>${extra}</div>`;
     App.modal(`Dados digitáveis da guia de ICMS-ST · ${op ? `NF-e ${esc(r.nf_numero)}` : esc(r.periodo)}`, `
       <div class="alert alert-info small py-2"><i class="bi bi-shield-lock"></i> O ST AutoPR não envia seus dados; você confere e digita/cola no site oficial. Quem gera a guia é o site da Sefa PR ou da GNRE.</div>
-      <div class="small text-muted mb-2"><i class="bi bi-cone-striped"></i> Versão de demonstração: ${Guia.Demo.restantes()} de ${Guia.Demo.LIMITE} acessos gratuitos restantes hoje neste navegador.</div>
+      <div class="small text-muted mb-2"><i class="bi bi-info-circle"></i> Versão de demonstração: ${Guia.Demo.restantes()} de ${Guia.Demo.LIMITE} acessos gratuitos restantes hoje neste navegador.</div>
       ${ctx.ie_faltando ? `<div class="alert alert-warning small py-2 d-flex align-items-center gap-2"><span><i class="bi bi-exclamation-triangle"></i> A empresa está sem inscrição estadual. O portal costuma pedir a IE.</span><button class="btn btn-sm btn-outline-dark ms-auto" id="g-empresa" type="button">Completar cadastro</button></div>` : ""}
       ${ctx.divergencias ? `<div class="alert alert-warning small py-2"><i class="bi bi-exclamation-triangle"></i> ${ctx.divergencias} item(ns) com divergência de CEST/CST. Confira antes de recolher.</div>` : ""}
       ${ctx.guias.length ? `<div class="alert alert-secondary small py-2"><b>Já registrada:</b> ${ctx.guias.map((x) => `${esc(x.tipo)} ${money(x.valor)} em ${fdate(x.data_emissao)}`).join("; ")}${ctx.divergente ? ` · <span class="text-danger">difere do calculado em ${money(ctx.diferenca)}</span>` : ""}</div>` : ""}
@@ -129,7 +129,7 @@ const Guia = {
       const passos = t === "GR-PR"
         ? ["Clique em Abrir emissão da GR-PR: a tela oficial da Sefa PR abre em outra aba, sem nenhum dado preenchido.", "Na tela de emissão, informe o código de receita que você conferiu.", "Digite ou cole CNPJ ou IE, referência, valor e vencimento copiados daqui. Confira tudo antes de gerar.", "Gere a guia no site da Sefa PR, pague por lá (boleto ou Pix) e volte aqui para registrar."]
         : ["Clique em Abrir página da GNRE: a página oficial da Fazenda PR abre em outra aba, sem nenhum dado preenchido.", "Siga o link da página para o Portal Nacional da GNRE, escolha PR como UF favorecida e a receita que você conferiu.", "Digite ou cole CNPJ, IE, referência, documento de origem, valor e vencimento copiados daqui. Confira tudo antes de gerar.", "Gere a guia no portal e volte aqui para registrar."];
-      $("#g-passos").innerHTML = `<div class="small fw-semibold mb-1">Como fazer no ${esc(portal.nome)}</div><ol class="small mb-0">${passos.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`;
+      $("#g-passos").innerHTML = `<div class="small fw-semibold mb-1">Passo a passo na ${esc(portal.nome)}</div><ol class="small mb-0">${passos.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`;
     };
     document.querySelectorAll('input[name="g-tipo"]').forEach((x) => (x.onchange = setTipo)); setTipo();
     document.querySelectorAll("#modal [data-copy]").forEach((b) => (b.onclick = () => Guia.copiar(valCopia(b.dataset.copy))));
