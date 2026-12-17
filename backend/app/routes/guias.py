@@ -93,8 +93,14 @@ def avaliar(notas, escopo):
     if not notas:
         return False, "Não há notas nesta referência.", total, previa
     if any(n["itens_pendentes"] for n in notas):
-        alvo = "Esta nota" if escopo == "OPERACAO" else f"{sum(1 for n in notas if n['itens_pendentes'])} nota(s) do período"
-        return False, (f"{alvo} ainda tem {_pendencias_txt(notas)}. O valor é uma prévia e não deve ser usado para recolhimento. "
+        qtd = sum(1 for n in notas if n["itens_pendentes"])
+        if escopo == "OPERACAO":
+            alvo = "Esta nota ainda tem"
+        elif qtd == 1:
+            alvo = "1 nota do período ainda tem"
+        else:
+            alvo = f"{qtd} notas do período ainda têm"
+        return False, (f"{alvo} {_pendencias_txt(notas)}. O valor é uma prévia e não deve ser usado para recolhimento. "
                        "Cadastre e valide os NCMs e apure de novo."), total, previa
     if total <= 0:
         return False, ("Nada a recolher pelo cálculo: o ICMS-ST já veio destacado ou retido no XML, ou o valor apurado é zero."), total, previa

@@ -45,7 +45,7 @@ const Guia = {
 
   // Valor não definitivo: só um resumo marcado como prévia, sem portal e sem registro.
   previa(ctx) {
-    const ref = ctx.escopo === "OPERACAO" ? `NF-e ${esc(ctx.referencia.nf_numero)}/${esc(ctx.referencia.nf_serie)}` : `referência ${esc(ctx.referencia.periodo)}`;
+    const ref = ctx.escopo === "OPERACAO" ? `NF-e ${esc(ctx.referencia.nf_numero)}/${esc(ctx.referencia.nf_serie)}` : esc(ctx.referencia.periodo);
     App.modal("Guia ainda não está pronta", `<div class="alert alert-warning small"><b>Prévia, não usar para recolhimento.</b> ${esc(ctx.motivo)}</div>
       <dl class="row small mb-0"><dt class="col-5">Referência</dt><dd class="col-7">${ref}</dd>
       <dt class="col-5">ICMS-ST definitivo</dt><dd class="col-7">${money(ctx.valor)}</dd>
@@ -88,7 +88,7 @@ const Guia = {
       <div class="d-flex justify-content-end mt-2"><button class="btn btn-sm btn-outline-brand" id="g-todos" type="button"><i class="bi bi-clipboard-check"></i> Copiar todos os dados</button></div>
       <hr><div id="g-passos"></div>
       <div id="g-reg" class="d-none"></div>`,
-      `<button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Fechar</button><button class="btn btn-brand btn-sm" id="g-portal" type="button"></button>`);
+      `<button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Fechar</button><button class="btn btn-outline-brand btn-sm" id="g-ja" type="button">Já gerei, registrar</button><button class="btn btn-brand btn-sm" id="g-portal" type="button"></button>`);
     const $ = (s) => document.querySelector(s);
     const tipo = () => document.querySelector('input[name="g-tipo"]:checked').value;
     const dataBr = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
@@ -114,16 +114,18 @@ const Guia = {
         ["Vencimento", dataBr($("#g-venc").value)], ...(c.municipio ? [["Município", c.municipio]] : []), ["Informações complementares", ctx.informacoes_complementares]];
       Guia.copiar(campos.map(([k, v]) => `${k}: ${v}`).join("\n"));
     };
+    const campos = { tipo, valor: () => $("#g-valor").value, venc: () => $("#g-venc").value, cod: () => $("#g-cod").value, alterado: () => $("#g-alt-ok").checked };
+    const lembrar = () => API.req(`/api/companies/${cid}/guias/preferencia`, { method: "PUT", body: { tipo: tipo(), escopo: ctx.escopo, codigo_receita: $("#g-cod").value } }).catch(() => {});
     $("#g-portal").onclick = () => {
-      const t = tipo();
-      window.open(ctx.portais[t].url, "_blank", "noopener");
-      API.req(`/api/companies/${cid}/guias/preferencia`, { method: "PUT", body: { tipo: t, escopo: ctx.escopo, codigo_receita: $("#g-cod").value } }).catch(() => {});
-      Guia.perguntar(cid, ctx, { tipo, valor: () => $("#g-valor").value, venc: () => $("#g-venc").value, cod: () => $("#g-cod").value, alterado: () => $("#g-alt-ok").checked }, onChange);
+      window.open(ctx.portais[tipo()].url, "_blank", "noopener");
+      lembrar(); Guia.perguntar(cid, ctx, campos, onChange);
     };
+    // Para quem gerou a guia antes (ou em outro momento) e só quer registrar.
+    $("#g-ja").onclick = () => { lembrar(); Guia.perguntar(cid, ctx, campos, onChange, true); };
   },
 
   // Depois de abrir o portal: "Você gerou a guia?" e o registro local.
-  perguntar(cid, ctx, f, onChange) {
+  perguntar(cid, ctx, f, onChange, direto = false) {
     const box = document.querySelector("#g-reg"); box.classList.remove("d-none");
     box.innerHTML = `<hr><div class="d-flex flex-wrap align-items-center gap-2"><span class="fw-semibold small">Você gerou a guia no portal?</span>
       <button class="btn btn-sm btn-brand" id="g-sim" type="button">Sim, registrar</button><button class="btn btn-sm btn-outline-secondary" id="g-nao" type="button">Ainda não</button></div><div id="g-form"></div>`;
@@ -151,6 +153,7 @@ const Guia = {
         } catch (e) { App.toast(e.message, "danger"); }
       };
     };
+    if (direto) box.querySelector("#g-sim").click();
   },
 
   // Lista dos registros de uma referência, com exclusão.

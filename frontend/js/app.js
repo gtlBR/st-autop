@@ -72,6 +72,6 @@ document.addEventListener("DOMContentLoaded", () => {
   App.$("#btn-wipe").onclick = () => { if (confirm("Apagar todas as empresas, notas e cadastros guardados neste navegador? Faça um backup antes, se quiser guardar.")) Local.wipe(); };
   App.$("#btn-menu").onclick = () => App.$("#sidebar").classList.toggle("open");
   App.$("#company-select").onchange = (e) => { App.cid = Number(e.target.value); sessionStorage.setItem("st_cid", App.cid); App.route(); };
-  window.addEventListener("hashchange", () => App.user && App.route());
+  window.addEventListener("hashchange", () => { if (App.modalEl) App.modalEl.hide(); if (App.user) App.route(); });
   App.start();
 });
