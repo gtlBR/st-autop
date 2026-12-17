@@ -82,7 +82,7 @@ def test_csosn_500_st_retido_reconhecido(client, auth, company):
     tot = client.get(f"/api/companies/{cid}/items", headers=auth).get_json()
     i = tot["itens"][0]
     assert i["status"] == "AZUL" and i["situacao"] == "ST_RETIDO_ANTERIOR" and i["icms_st_destacado"] == 57.34
-    assert i["icms_st"] == 0 and "57,34" in i["situacao_texto"] and tot["totais"]["pendentes"] == 0
+    assert i["icms_st"] is None and i["icms_st_destacado"] == 57.34 and i["base_st"] == 294.05 and "57,34" in i["situacao_texto"] and tot["totais"]["pendentes"] == 0
     # sem cadastro do NCM também é reconhecido como retido (não fica pendente)
     upload(client, auth, cid, [("500b.xml", make_nfe(6, [dict(it500, ncm="99999999", cest=None)], crt="1"))])
     client.post(f"/api/companies/{cid}/apuracao", json={}, headers=auth)

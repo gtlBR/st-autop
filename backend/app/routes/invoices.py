@@ -59,17 +59,22 @@ def somar(tot, it, tc):
 
 
 def item_row(it, inv, sup, tc):
+    sit = situacao(tc)
+    xml_st = sit in ("ST_DESTACADO", "ST_RETIDO_ANTERIOR")  # mostra os valores do XML, não um recálculo
+    pct_xml = lambda v: (float(v) / 100) if v not in (None, 0) else None  # noqa: E731
     return {
         "item_id": it.id, "invoice_id": inv.id, "nf": inv.numero, "serie": inv.serie, "chave": inv.chave,
         "fornecedor": sup.razao_social, "fornecedor_cnpj": sup.cnpj, "fornecedor_uf": sup.uf,
         "data": inv.data_emissao.isoformat() if inv.data_emissao else None, "n_item": it.n_item, "codigo": it.codigo,
         "produto": it.descricao, "ncm": it.ncm, "cest": it.cest, "cfop": it.cfop, "cst": it.cst,
         "valor_produto": f(it.v_prod), "icms_destacado": f(it.v_icms), "icms_st_destacado": f(it.v_icms_st),
-        "mva": f(tc.mva_utilizada) if tc else None, "aliquota_interna": f(tc.aliquota_interna) if tc else None,
-        "base_st": f(tc.base_st) if tc else None, "icms_proprio": f(tc.icms_proprio) if tc else None,
-        "icms_st": f(tc.icms_st) if tc else None, "status": tc.status if tc else "NAO_APURADO",
+        "mva": pct_xml(it.p_mva_st) if xml_st else (f(tc.mva_utilizada) if tc else None),
+        "aliquota_interna": pct_xml(it.p_icms_st) if xml_st else (f(tc.aliquota_interna) if tc else None),
+        "base_st": f(it.v_bc_icms_st) if xml_st else (f(tc.base_st) if tc else None),
+        "icms_proprio": None if xml_st else (f(tc.icms_proprio) if tc else None), "valores_do_xml": xml_st,
+        "icms_st": f(tc.icms_st) if tc and sit in ("CALCULADO", "PENDENTE_VALIDACAO") else None, "status": tc.status if tc else "NAO_APURADO",
         "classificacao": tc.classificacao if tc else None, "definitivo": tc.definitivo if tc else False,
-        "situacao": situacao(tc), "situacao_texto": situacao_texto(tc), "st_retido_anterior": bool(it.st_retido_anterior),
+        "situacao": sit, "situacao_texto": situacao_texto(tc), "st_retido_anterior": bool(it.st_retido_anterior),
         "avisos": [{"codigo": o.codigo, "severidade": o.severidade, "mensagem": o.mensagem}
                    for o in (tc.occurrences if tc else []) if o.codigo in AVISOS_LINHA],
     }
@@ -104,7 +109,7 @@ def resumo_por_nota(company_id, invoice_ids=None):
         out.append({
             "invoice_id": inv.id, "numero": inv.numero, "serie": inv.serie, "chave": inv.chave, "fornecedor": sup.razao_social,
             "uf": inv.emit_uf, "data": inv.data_emissao.isoformat() if inv.data_emissao else None,
-            "v_nf": f(inv.v_nf), "icms_st_destacado": f(inv.v_icms_st), "itens": len(inv.items), "itens_apurados": len(tcs),
+            "v_nf": f(inv.v_nf), "icms_st_destacado": max(f(inv.v_icms_st) or 0.0, round(sum(float(it.v_icms_st or 0) for it in inv.items), 2)), "itens": len(inv.items), "itens_apurados": len(tcs),
             "itens_calculados": sum(1 for tc in tcs if tc.icms_st is not None),
             "itens_sem_calculo": sum(1 for tc in tcs if tc.icms_st is None),
             "itens_pendentes": sum(1 for x in sits if x in SITUACOES_PENDENTES or x == "NAO_APURADO"),

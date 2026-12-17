@@ -151,7 +151,7 @@ def test_st_destacado_status_azul(client, auth, company):
     upload(client, auth, cid, [("1.xml", make_nfe(1, [dict(vicmsst="228.20", vbcst="1771.00")]))])
     client.post(f"/api/companies/{cid}/apuracao", json={}, headers=auth)
     it = client.get(f"/api/companies/{cid}/items", headers=auth).get_json()["itens"][0]
-    assert it["status"] == "AZUL" and it["icms_st"] == 0
+    assert it["status"] == "AZUL" and it["icms_st"] is None and it["valores_do_xml"]
     # valor divergente → vermelho
     upload(client, auth, cid, [("2.xml", make_nfe(2, [dict(vicmsst="100.00", vbcst="1771.00")]))])
     client.post(f"/api/companies/{cid}/apuracao", json={}, headers=auth)
