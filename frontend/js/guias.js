@@ -23,16 +23,42 @@ const Guia = {
     const p = await API.req(`/api/companies/${cid}/guias/periodos`);
     if (!p.length) { box.innerHTML = ""; return; }
     box.innerHTML = `<div class="panel mb-3"><div class="d-flex flex-wrap align-items-center gap-2 mb-2"><h6 class="mb-0"><i class="bi bi-receipt"></i> Guia de ICMS-ST do período</h6>
-      <span class="small text-muted">o valor vem do cálculo; você confere e gera a guia no portal oficial (GR-PR ou GNRE)</span></div>
+      <span class="small text-muted">o valor vem do cálculo; você confere e gera a guia no site oficial (GR-PR ou GNRE)</span></div>
       <div class="table-wrap"><table class="table table-sm mb-0"><thead><tr><th>Referência</th><th class="text-end">Notas</th><th class="text-end">ICMS-ST a recolher</th><th>Situação do valor</th><th>Guia</th><th></th></tr></thead><tbody>
       ${p.map((x, k) => `<tr><td class="fw-semibold">${esc(x.referencia)}</td><td class="text-end">${x.notas}</td>
         <td class="text-end fw-bold text-brand">${x.pronto ? money(x.valor) : `<span class="text-muted fw-normal" title="Prévia: não usar para recolhimento">${money(x.previa)} (prévia)</span>`}</td>
         <td>${x.pronto ? '<span class="st st-VERDE">DEFINITIVO</span>' : `<span class="st st-${x.previa ? "AMARELO" : "CINZA"}">${x.previa ? "PRELIMINAR" : "SEM VALOR"}</span><div class="small text-muted sit-txt mt-1">${esc(x.motivo)}</div>`}</td>
         <td>${Guia.statusHtml(x)}${x.guias.length ? ` <button class="btn btn-link btn-sm p-0 ms-1" data-g="${k}">ver ou apagar</button>` : ""}</td>
-        <td class="text-end text-nowrap">${x.pronto ? `<button class="btn btn-sm btn-brand" data-k="${k}"><i class="bi bi-receipt"></i> Emitir guia</button>` : `<button class="btn btn-sm btn-outline-secondary" data-k="${k}" title="${esc(x.motivo)}"><i class="bi bi-info-circle"></i> Por que não está pronta?</button>`}</td></tr>`).join("")}
+        <td class="text-end text-nowrap">${x.pronto ? `<button class="btn btn-sm btn-brand" data-k="${k}"><i class="bi bi-input-cursor-text"></i> Dados digitáveis</button>` : `<button class="btn btn-sm btn-outline-secondary" data-k="${k}" title="${esc(x.motivo)}"><i class="bi bi-info-circle"></i> Por que não está pronta?</button>`}</td></tr>`).join("")}
       </tbody></table></div></div>`;
     box.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => Guia.abrir(cid, { escopo: "PERIODO", competencia: p[Number(b.dataset.k)].competencia }, onChange)));
     box.querySelectorAll("[data-g]").forEach((b) => (b.onclick = () => Guia.gerenciar(cid, { escopo: "PERIODO", competencia: p[Number(b.dataset.g)].competencia }, onChange)));
+  },
+
+  // Versão de demonstração: 3 aberturas de "Dados digitáveis" por dia, contadas só neste navegador (localStorage).
+  // Não há servidor, cobrança nem coleta de dados. Zera sozinho à meia-noite (horário do computador) ou pelo botão da tela da versão paga.
+  Demo: {
+    LIMITE: 3, CHAVE: "stautopr.demo.usos",
+    ler() { let d = {}; try { d = JSON.parse(localStorage.getItem(this.CHAVE) || "{}"); } catch (e) {} return d.dia === Guia.hoje() ? d : { dia: Guia.hoje(), usos: 0 }; },
+    restantes() { return Math.max(0, this.LIMITE - this.ler().usos); },
+    usar() { const d = this.ler(); if (d.usos >= this.LIMITE) return false; d.usos += 1; try { localStorage.setItem(this.CHAVE, JSON.stringify(d)); } catch (e) {} return true; },
+    zerar() { try { localStorage.removeItem(this.CHAVE); } catch (e) {} },
+  },
+
+  // Tela da "versão paga" (só demonstração): sem preço, sem campos de pagamento, nada é cobrado nem coletado.
+  pago(motivo) {
+    const titulo = motivo === "imprimir" ? "Imprimir guia é um recurso da versão paga" : `Você usou os ${Guia.Demo.LIMITE} acessos gratuitos de hoje`;
+    const texto = motivo === "imprimir"
+      ? "Na versão gratuita você copia os dados digitáveis e gera a guia no site oficial da Sefa PR ou da GNRE."
+      : `A versão gratuita abre os dados digitáveis ${Guia.Demo.LIMITE} vezes por dia neste navegador. O contador volta a zero à meia-noite.`;
+    App.modal("ST AutoPR Pro <span class=\"badge text-bg-warning align-middle\">DEMONSTRAÇÃO</span>", `
+      <div class="alert alert-warning small py-2"><i class="bi bi-cone-striped"></i> <b>Tela de demonstração.</b> A versão paga ainda não existe: nada é cobrado, não há campos de pagamento e nenhum dado é coletado ou enviado.</div>
+      <h6 class="fw-semibold">${esc(titulo)}</h6><p class="small">${esc(texto)}</p>
+      <div class="border rounded p-3 small"><div class="fw-semibold mb-1">Plano Pro (ilustrativo)</div>
+        <ul class="mb-2"><li>Dados digitáveis sem limite diário</li><li>Imprimir guia</li><li>Valor: a definir</li></ul>
+        <button class="btn btn-brand btn-sm" type="button" disabled>Assinar (indisponível na demonstração)</button></div>`,
+      `<button class="btn btn-outline-secondary btn-sm" id="g-zerar" type="button" title="Só para apresentar o recurso de novo">Zerar contador da demonstração</button><button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Fechar</button>`);
+    document.querySelector("#g-zerar").onclick = () => { Guia.Demo.zerar(); App.toast(`Contador zerado: ${Guia.Demo.LIMITE} acessos gratuitos de novo hoje.`, "info"); };
   },
 
   async abrir(cid, alvo, onChange) {
@@ -40,6 +66,7 @@ const Guia = {
     let ctx;
     try { ctx = await API.req(`/api/companies/${cid}/guias/preparo?${q}`); } catch (e) { App.toast(e.message, "danger"); return; }
     if (!ctx.pronto) return Guia.previa(ctx);
+    if (!Guia.Demo.usar()) return Guia.pago("limite");
     Guia.modal(cid, ctx, onChange);
   },
 
@@ -50,7 +77,7 @@ const Guia = {
       <dl class="row small mb-0"><dt class="col-5">Referência</dt><dd class="col-7">${ref}</dd>
       <dt class="col-5">ICMS-ST definitivo</dt><dd class="col-7">${money(ctx.valor)}</dd>
       <dt class="col-5">ICMS-ST em prévia</dt><dd class="col-7">${money(ctx.previa)} <span class="text-muted">(prévia, não usar para recolhimento)</span></dd></dl>
-      <p class="small text-muted mt-2 mb-0">Quando todos os itens estiverem calculados com cadastro validado, o botão Emitir guia fica disponível.</p>`,
+      <p class="small text-muted mt-2 mb-0">Quando todos os itens estiverem calculados com cadastro validado, o botão Dados digitáveis fica disponível.</p>`,
       '<button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Fechar</button>');
   },
 
@@ -59,8 +86,9 @@ const Guia = {
     const tipo0 = ctx.tipo_padrao in ctx.sugestoes ? ctx.tipo_padrao : "GR-PR";
     const linha = (id, label, val, extra = "") => `<div class="col-md-6"><label class="form-label small mb-0">${label}</label><div class="input-group input-group-sm">
       <input class="form-control" id="${id}" value="${esc(val)}" readonly><button class="btn btn-outline-secondary" type="button" data-copy="${id}" title="Copiar"><i class="bi bi-clipboard"></i></button></div>${extra}</div>`;
-    App.modal(`Preparar guia de ICMS-ST · ${op ? `NF-e ${esc(r.nf_numero)}` : esc(r.periodo)}`, `
-      <div class="alert alert-info small py-2"><i class="bi bi-shield-lock"></i> O ST AutoPR não envia seus dados; você confere e digita/cola no portal oficial. Quem gera a guia é o portal.</div>
+    App.modal(`Dados digitáveis da guia de ICMS-ST · ${op ? `NF-e ${esc(r.nf_numero)}` : esc(r.periodo)}`, `
+      <div class="alert alert-info small py-2"><i class="bi bi-shield-lock"></i> O ST AutoPR não envia seus dados; você confere e digita/cola no site oficial. Quem gera a guia é o site da Sefa PR ou da GNRE.</div>
+      <div class="small text-muted mb-2"><i class="bi bi-cone-striped"></i> Versão de demonstração: ${Guia.Demo.restantes()} de ${Guia.Demo.LIMITE} acessos gratuitos restantes hoje neste navegador.</div>
       ${ctx.ie_faltando ? `<div class="alert alert-warning small py-2 d-flex align-items-center gap-2"><span><i class="bi bi-exclamation-triangle"></i> A empresa está sem inscrição estadual. O portal costuma pedir a IE.</span><button class="btn btn-sm btn-outline-dark ms-auto" id="g-empresa" type="button">Completar cadastro</button></div>` : ""}
       ${ctx.divergencias ? `<div class="alert alert-warning small py-2"><i class="bi bi-exclamation-triangle"></i> ${ctx.divergencias} item(ns) com divergência de CEST/CST. Confira antes de recolher.</div>` : ""}
       ${ctx.guias.length ? `<div class="alert alert-secondary small py-2"><b>Já registrada:</b> ${ctx.guias.map((x) => `${esc(x.tipo)} ${money(x.valor)} em ${fdate(x.data_emissao)}`).join("; ")}${ctx.divergente ? ` · <span class="text-danger">difere do calculado em ${money(ctx.diferenca)}</span>` : ""}</div>` : ""}
@@ -88,7 +116,7 @@ const Guia = {
       <div class="d-flex justify-content-end mt-2"><button class="btn btn-sm btn-outline-brand" id="g-todos" type="button"><i class="bi bi-clipboard-check"></i> Copiar todos os dados</button></div>
       <hr><div id="g-passos"></div>
       <div id="g-reg" class="d-none"></div>`,
-      `<button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Fechar</button><button class="btn btn-outline-brand btn-sm" id="g-ja" type="button">Já gerei, registrar</button><button class="btn btn-brand btn-sm" id="g-portal" type="button"></button>`);
+      `<button class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Fechar</button><button class="btn btn-outline-brand btn-sm" id="g-imprimir" type="button" title="Recurso da versão paga (demonstração)"><i class="bi bi-printer"></i> Imprimir guia <span class="badge text-bg-warning">PRO</span></button><button class="btn btn-outline-brand btn-sm" id="g-ja" type="button">Já gerei, registrar</button><button class="btn btn-brand btn-sm" id="g-portal" type="button"></button>`);
     const $ = (s) => document.querySelector(s);
     const tipo = () => document.querySelector('input[name="g-tipo"]:checked').value;
     const dataBr = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
@@ -97,10 +125,10 @@ const Guia = {
       const t = tipo(), s = ctx.sugestoes[t], portal = ctx.portais[t];
       $("#g-cod").value = s.ultimo || s.codigo;
       $("#g-cod-help").textContent = `${s.ultimo && s.ultimo !== s.codigo ? `Última escolha desta empresa. Sugestão: ${s.codigo} (${s.descricao}). ` : `${s.descricao}. `}${s.nota}`;
-      $("#g-portal").innerHTML = `<i class="bi bi-box-arrow-up-right"></i> Abrir ${esc(t === "GR-PR" ? "Portal de Pagamentos do Paraná" : "Portal GNRE")}`;
+      $("#g-portal").innerHTML = `<i class="bi bi-box-arrow-up-right"></i> ${esc(portal.botao)}`;
       const passos = t === "GR-PR"
-        ? ["Clique em Abrir Portal de Pagamentos do Paraná: o site oficial abre em outra aba, sem nenhum dado preenchido.", "No portal, escolha a guia de ICMS (GR-PR) e informe o código de receita que você conferiu.", "Digite ou cole CNPJ ou IE, referência, valor e vencimento copiados daqui. Confira tudo antes de gerar.", "Gere a guia no portal, pague por lá (boleto ou Pix) e volte aqui para registrar."]
-        : ["Clique em Abrir Portal GNRE: o site oficial abre em outra aba, sem nenhum dado preenchido.", "No portal, escolha PR como UF favorecida e a receita que você conferiu.", "Digite ou cole CNPJ, IE, referência, documento de origem, valor e vencimento copiados daqui. Confira tudo antes de gerar.", "Gere a guia no portal e volte aqui para registrar."];
+        ? ["Clique em Abrir emissão da GR-PR: a tela oficial da Sefa PR abre em outra aba, sem nenhum dado preenchido.", "Na tela de emissão, informe o código de receita que você conferiu.", "Digite ou cole CNPJ ou IE, referência, valor e vencimento copiados daqui. Confira tudo antes de gerar.", "Gere a guia no site da Sefa PR, pague por lá (boleto ou Pix) e volte aqui para registrar."]
+        : ["Clique em Abrir página da GNRE: a página oficial da Fazenda PR abre em outra aba, sem nenhum dado preenchido.", "Siga o link da página para o Portal Nacional da GNRE, escolha PR como UF favorecida e a receita que você conferiu.", "Digite ou cole CNPJ, IE, referência, documento de origem, valor e vencimento copiados daqui. Confira tudo antes de gerar.", "Gere a guia no portal e volte aqui para registrar."];
       $("#g-passos").innerHTML = `<div class="small fw-semibold mb-1">Como fazer no ${esc(portal.nome)}</div><ol class="small mb-0">${passos.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>`;
     };
     document.querySelectorAll('input[name="g-tipo"]').forEach((x) => (x.onchange = setTipo)); setTipo();
@@ -121,6 +149,7 @@ const Guia = {
       lembrar(); Guia.perguntar(cid, ctx, campos, onChange);
     };
     // Para quem gerou a guia antes (ou em outro momento) e só quer registrar.
+    $("#g-imprimir").onclick = () => Guia.pago("imprimir");
     $("#g-ja").onclick = () => { lembrar(); Guia.perguntar(cid, ctx, campos, onChange, true); };
   },
 

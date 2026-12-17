@@ -24,7 +24,8 @@ def test_periodo_fechado_prepara_dados(client, auth, company):
     assert r["pronto"] and r["valor"] == 456.4 and r["referencia"]["periodo"] == "03/2026"
     assert r["contribuinte"]["cnpj"] == "11.222.333/0001-81" and r["ie_faltando"]
     assert r["sugestoes"]["GNRE"]["codigo"] == "100048" and r["sugestoes"]["GR-PR"]["codigo"] == "101-5"
-    assert r["portais"]["GR-PR"]["url"].startswith("https://arrecadacao.fazenda.pr.gov.br")
+    assert r["portais"]["GR-PR"]["url"] == "https://emitirgrpr.sefa.pr.gov.br/arrecadacao/emitir/guiatela"
+    assert r["portais"]["GNRE"]["url"].startswith("https://www.fazenda.pr.gov.br/Pagina/Emissao-da-guia-nacional")
     assert r["tipo_padrao"] == "GR-PR"
 
 

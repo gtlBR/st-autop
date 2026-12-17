@@ -49,7 +49,7 @@ Desde 17/12/2026 o cadastro tributário tem **uma linha por NCM/CEST**, sem par 
 Consulta de CNPJ e CEP no cadastro da empresa: feita **no navegador**, só com o número digitado, em BrasilAPI e, se falhar, Minha Receita; o CEP vai ao ViaCEP. A ReceitaWS não foi usada porque não permite chamada direta do navegador (sem servidor não há como contornar). Nenhum dado de XML sai do navegador.
 
 ## Guia de ICMS-ST (GR-PR/GNRE): o que o sistema faz e o que assumiu (17/12/2026)
-O ST AutoPR **não gera guia**, código de barras, linha digitável ou Pix e **não acessa o portal**. O botão "Emitir guia" só organiza os dados para você conferir e digitar/colar no portal oficial, que abre em outra aba sem nenhum dado. O registro da guia que você gerou fica só neste navegador (incluído no Backup).
+O ST AutoPR **não gera guia**, código de barras, linha digitável ou Pix e **não acessa o portal**. O botão "Dados digitáveis" (antes "Emitir guia") só organiza os dados para você conferir e digitar/colar no portal oficial, que abre em outra aba sem nenhum dado. O registro da guia que você gerou fica só neste navegador (incluído no Backup).
 
 - **Quando o botão fica disponível:** só com valor definitivo, ou seja, todos os itens da nota (ou de todas as notas do período) calculados com cadastro validado. Com prévia ou pendência, o sistema mostra o motivo e um resumo marcado "prévia, não usar para recolhimento". Nota com ST destacado ou retido no XML aparece como "nada a recolher".
 - **Período:** competência = mês da data de entrada da NF-e; quando o XML não traz a entrada, mês da emissão. **Assumido, validar.**
@@ -59,7 +59,8 @@ O ST AutoPR **não gera guia**, código de barras, linha digitável ou Pix e **n
   - GNRE por apuração: **100048** (10004-8) "ICMS Substituição Tributária por Apuração"; GNRE por operação: **100099** (10009-9) "ICMS Substituição Tributária por Operação" (tabela nacional da GNRE, conforme portal da SEFAZ/RJ).
   - A última escolha de cada empresa fica lembrada.
 - **Vencimento sugerido (editável, não é prazo legal confirmado):** por operação, a data de hoje; mensal, dia 9 do mês seguinte à competência (dia usado pelo Convênio ICMS 81/1993 para o substituto remetente, não confirmado para o destinatário); se essa data já passou, hoje.
-- **Portais:** GR-PR em https://arrecadacao.fazenda.pr.gov.br/ e GNRE em https://www.gnre.pe.gov.br/gnre/index.html (endereço indicado pela SEFA/PR na página Emissão da GNRE).
+- **Portais:** GR-PR em https://emitirgrpr.sefa.pr.gov.br/arrecadacao/emitir/guiatela e GNRE na página da Fazenda PR https://www.fazenda.pr.gov.br/Pagina/Emissao-da-guia-nacional-de-recolhimento-de-tributos-estaduais-GNRE, que leva ao Portal Nacional da GNRE (endereços indicados pelo usuário em 17/12/2026).
+- **Versão de demonstração (17/12/2026):** cada abertura da janela "Dados digitáveis" com valor definitivo conta 1 uso; a prévia e o "Por que não?" não contam. Depois de 3 usos no dia, a janela dá lugar à tela "ST AutoPR Pro (DEMONSTRAÇÃO)". O botão "Imprimir guia" (PRO) leva à mesma tela. O contador fica só neste navegador (localStorage), zera à meia-noite do computador ou pelo botão "Zerar contador da demonstração". A tela não tem preço, campos de pagamento nem coleta de dados, e o botão Assinar fica desativado.
 - **Valor:** vem do cálculo; alterar exige confirmação e o registro guarda o calculado e o informado. A apuração mostra "guia registrada" ou "sem guia registrada" e avisa quando o total registrado difere do calculado.
 
 ## ⚠️ Divergência com o enunciado do projeto
