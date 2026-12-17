@@ -5,7 +5,8 @@ from sqlalchemy import func
 
 from ..extensions import db
 from ..models import (AuditOccurrence, CalculationVersion, ImportLog, Invoice, InvoiceItem, Supplier, TaxCalculation)
-from ..services.apuracao import run_apuracao
+from ..services.apuracao import invoices_com_pendencia, run_apuracao
+from ..tax_engine import SITUACOES, SITUACOES_PENDENTES
 from ..services.importer import import_files
 from ..utils.auth import company_required
 
@@ -14,6 +15,47 @@ bp = Blueprint("invoices", __name__, url_prefix="/api/companies/<int:company_id>
 
 def f(v):
     return float(v) if v is not None else None
+
+
+def situacao(tc):
+    """Código da situação do cálculo do item (o que de fato aconteceu)."""
+    if tc is None:
+        return "NAO_APURADO"
+    return (tc.memoria or {}).get("situacao_calculo") or ("CALCULADO" if tc.definitivo and tc.icms_st is not None else
+                                                          "PENDENTE_VALIDACAO" if tc.icms_st is not None else "PENDENTE_SEM_PARAMETRO")
+
+
+def situacao_texto(tc):
+    if tc is None:
+        return "Ainda não apurado: clique em Apurar."
+    return (tc.memoria or {}).get("situacao_texto") or SITUACOES.get(situacao(tc), "")
+
+
+def novo_totais():
+    return {"mercadorias": 0.0, "icms_destacado": 0.0, "icms_st_destacado": 0.0, "icms_st_calculado": 0.0,
+            "icms_st_preliminar": 0.0, "pendentes": 0, "pendentes_sem_cadastro": 0, "pendentes_sem_parametro": 0,
+            "pendentes_validacao": 0, "nao_apurados": 0, "divergencias": 0, "itens": 0}
+
+
+def somar(tot, it, tc):
+    """Soma um item nos totais. Pendentes contam ITENS (não notas)."""
+    tot["itens"] += 1
+    tot["mercadorias"] += float(it.v_prod or 0)
+    tot["icms_destacado"] += float(it.v_icms or 0)
+    tot["icms_st_destacado"] += float(it.v_icms_st or 0)
+    sit = situacao(tc)
+    if tc is not None and tc.icms_st is not None:
+        if sit == "CALCULADO":
+            tot["icms_st_calculado"] += float(tc.icms_st or 0)
+        elif sit == "PENDENTE_VALIDACAO":
+            tot["icms_st_preliminar"] += float(tc.icms_st or 0)
+    if sit in SITUACOES_PENDENTES or sit == "NAO_APURADO":
+        tot["pendentes"] += 1
+        key = {"PENDENTE_SEM_CADASTRO": "pendentes_sem_cadastro", "PENDENTE_SEM_PARAMETRO": "pendentes_sem_parametro",
+               "PENDENTE_VALIDACAO": "pendentes_validacao", "NAO_APURADO": "nao_apurados"}[sit]
+        tot[key] += 1
+    if tc and tc.status == "VERMELHO":
+        tot["divergencias"] += 1
 
 
 def item_row(it, inv, sup, tc):
@@ -27,13 +69,14 @@ def item_row(it, inv, sup, tc):
         "base_st": f(tc.base_st) if tc else None, "icms_proprio": f(tc.icms_proprio) if tc else None,
         "icms_st": f(tc.icms_st) if tc else None, "status": tc.status if tc else "NAO_APURADO",
         "classificacao": tc.classificacao if tc else None, "definitivo": tc.definitivo if tc else False,
+        "situacao": situacao(tc), "situacao_texto": situacao_texto(tc), "st_retido_anterior": bool(it.st_retido_anterior),
         "avisos": [{"codigo": o.codigo, "severidade": o.severidade, "mensagem": o.mensagem}
                    for o in (tc.occurrences if tc else []) if o.codigo in AVISOS_LINHA],
     }
 
 
 # Ocorrências mostradas na própria linha do produto (divergências de CEST, CST/CSOSN, alíquota etc.)
-AVISOS_LINHA = {"NCM_CEST_DIVERGENTE", "CEST_AUSENTE", "CST_INCOMPATIVEL", "CST60_ENTRADA", "REMETENTE_SIMPLES",
+AVISOS_LINHA = {"ST_RETIDO_ANTERIOR", "NCM_CEST_DIVERGENTE", "CEST_AUSENTE", "CST_INCOMPATIVEL", "CST60_ENTRADA", "REMETENTE_SIMPLES",
                 "ALIQUOTA_DIVERGENTE", "BASE_ICMS_INCONSISTENTE", "ST_DIVERGENTE", "BASE_ST_INCONSISTENTE",
                 "DESCRICAO_INCOMPATIVEL", "CFOP_INCOMPATIVEL", "CFOP_REVISAR", "UF_DESTINO", "NCM_NAO_LOCALIZADO"}
 
@@ -55,17 +98,21 @@ def resumo_por_nota(company_id, invoice_ids=None):
     out = []
     for inv, sup in notas:
         tcs = calcs.get(inv.id, [])
-        dfn = sum((tc.icms_st or 0) for tc in tcs if tc.definitivo and tc.icms_st is not None)
-        pre = sum((tc.icms_st or 0) for tc in tcs if not tc.definitivo and tc.icms_st is not None)
+        dfn = sum((tc.icms_st or 0) for tc in tcs if situacao(tc) == "CALCULADO" and tc.icms_st is not None)
+        pre = sum((tc.icms_st or 0) for tc in tcs if situacao(tc) == "PENDENTE_VALIDACAO" and tc.icms_st is not None)
+        sits = [situacao(tc) for tc in tcs] + ["NAO_APURADO"] * (len(inv.items) - len(tcs))
         out.append({
             "invoice_id": inv.id, "numero": inv.numero, "serie": inv.serie, "chave": inv.chave, "fornecedor": sup.razao_social,
             "uf": inv.emit_uf, "data": inv.data_emissao.isoformat() if inv.data_emissao else None,
             "v_nf": f(inv.v_nf), "icms_st_destacado": f(inv.v_icms_st), "itens": len(inv.items), "itens_apurados": len(tcs),
             "itens_calculados": sum(1 for tc in tcs if tc.icms_st is not None),
             "itens_sem_calculo": sum(1 for tc in tcs if tc.icms_st is None),
+            "itens_pendentes": sum(1 for x in sits if x in SITUACOES_PENDENTES or x == "NAO_APURADO"),
+            "itens_sem_cadastro": sits.count("PENDENTE_SEM_CADASTRO"),
+            "itens_st_destacado": sum(1 for x in sits if x in ("ST_DESTACADO", "ST_RETIDO_ANTERIOR")),
             "icms_st_definitivo": round(float(dfn), 2), "icms_st_preliminar": round(float(pre), 2),
             "icms_st_total": round(float(dfn + pre), 2),
-            "tudo_definitivo": bool(tcs) and all(tc.definitivo for tc in tcs if tc.icms_st is not None) and any(tc.icms_st is not None for tc in tcs),
+            "tudo_definitivo": bool(tcs) and not any(x in SITUACOES_PENDENTES or x == "NAO_APURADO" for x in sits),
             "divergencias": sum(1 for tc in tcs if tc.status == "VERMELHO"),
             "apurada": bool(tcs),
         })
@@ -151,6 +198,42 @@ def apurar(company_id):
     return jsonify(run_apuracao(g.company, g.user, ids or None))
 
 
+@bp.post("/apuracao/pendentes")
+@company_required
+def apurar_pendentes(company_id):
+    """Recalcula só as notas com itens pendentes (ex.: depois de cadastrar um NCM), sem reimportar XML."""
+    ids = invoices_com_pendencia(g.company)
+    if not ids:
+        return jsonify(itens_apurados=0, notas=0, mensagem="Nenhum item pendente para recalcular.")
+    return jsonify(run_apuracao(g.company, g.user, ids))
+
+
+@bp.get("/apuracao/ncm-faltantes")
+@company_required
+def ncm_faltantes(company_id):
+    """NCM/CEST dos itens pendentes por falta de cadastro, agrupados, para o botão "Cadastrar este NCM"."""
+    from ..models import TaxClassification
+    rows = (db.session.query(InvoiceItem, TaxCalculation)
+            .join(Invoice, Invoice.id == InvoiceItem.invoice_id)
+            .join(TaxCalculation, (TaxCalculation.item_id == InvoiceItem.id) & (TaxCalculation.is_current.is_(True)))
+            .filter(InvoiceItem.company_id == company_id, Invoice.cancelada.is_(False)).all())
+    grupos = {}
+    for it, tc in rows:
+        sit = situacao(tc)
+        if sit not in ("PENDENTE_SEM_CADASTRO", "PENDENTE_SEM_PARAMETRO"):
+            continue
+        k = (it.ncm or "", it.cest or "", sit)
+        g_ = grupos.setdefault(k, {"ncm": it.ncm, "cest": it.cest, "situacao": sit, "descricao_exemplo": it.descricao,
+                                   "itens": 0, "classificacao_id": None, "motivo": situacao_texto(tc)})
+        g_["itens"] += 1
+    for g_ in grupos.values():
+        if g_["situacao"] == "PENDENTE_SEM_PARAMETRO":
+            cands = [x for x in TaxClassification.query.all() if g_["ncm"] and g_["ncm"].startswith(x.ncm)]
+            cands.sort(key=lambda x: (bool(g_["cest"]) and x.cest == g_["cest"], len(x.ncm)), reverse=True)
+            g_["classificacao_id"] = cands[0].id if cands else None
+    return jsonify(sorted(grupos.values(), key=lambda x: (-x["itens"], x["ncm"] or "")))
+
+
 def items_query(company_id, args):
     q = (db.session.query(InvoiceItem, Invoice, Supplier, TaxCalculation)
          .join(Invoice, Invoice.id == InvoiceItem.invoice_id).join(Supplier, Supplier.id == Invoice.supplier_id)
@@ -188,21 +271,9 @@ def list_items(company_id):
     rows = q.offset((page - 1) * size).limit(size).all()
     # totais sobre o conjunto filtrado
     allrows = q.all()
-    tot = {"mercadorias": 0.0, "icms_destacado": 0.0, "icms_st_destacado": 0.0, "icms_st_calculado": 0.0,
-           "icms_st_preliminar": 0.0, "pendentes": 0, "divergencias": 0}
+    tot = novo_totais()
     for it, inv, sup, tc in allrows:
-        tot["mercadorias"] += float(it.v_prod or 0)
-        tot["icms_destacado"] += float(it.v_icms or 0)
-        tot["icms_st_destacado"] += float(it.v_icms_st or 0)
-        if tc:
-            if tc.definitivo:
-                tot["icms_st_calculado"] += float(tc.icms_st or 0)
-            else:
-                tot["icms_st_preliminar"] += float(tc.icms_st or 0)
-        if not tc or tc.status in ("AMARELO", "CINZA"):
-            tot["pendentes"] += 1
-        if tc and tc.status == "VERMELHO":
-            tot["divergencias"] += 1
+        somar(tot, it, tc)
     return jsonify(total=total, page=page, size=size, totais={k: round(v, 2) if isinstance(v, float) else v for k, v in tot.items()},
                    itens=[item_row(*r[:2], r[2], r[3]) for r in rows])
 
@@ -220,6 +291,11 @@ def memoria(company_id, item_id):
     return jsonify(item=item_row(it, inv, sup, tc), memoria=tc.memoria if tc else None, ocorrencias=occ,
                    historico=[{"id": h.id, "data": h.created_at.isoformat(), "status": h.status, "icms_st": f(h.icms_st),
                                "vigente": h.is_current, "versao_calculo": h.version_id} for h in hist])
+
+
+def _pendentes_dash(company_id, n_itens):
+    tcs = TaxCalculation.query.filter_by(company_id=company_id, is_current=True).all()
+    return sum(1 for tc in tcs if situacao(tc) in SITUACOES_PENDENTES) + max(n_itens - len(tcs), 0)
 
 
 @bp.get("/dashboard")
@@ -260,7 +336,7 @@ def dashboard(company_id):
         notas_importadas=n_notas, itens_analisados=sum(por_status.values()), itens_total=n_itens,
         icms_st_calculado=float(st_def), icms_st_preliminar=float(st_pre), produtos_sujeitos_st=sujeitos,
         sem_enquadramento=por_class.get("NAO_LOCALIZADO", 0), inconsistencias=por_status.get("VERMELHO", 0),
-        pendentes_revisao=por_status.get("AMARELO", 0) + por_status.get("CINZA", 0),
+        pendentes_revisao=_pendentes_dash(company_id, n_itens),
         por_status=por_status, por_classificacao=por_class,
         st_por_fornecedor=[{"fornecedor": a, "valor": float(b or 0)} for a, b in forn],
         st_por_periodo=[{"periodo": k, "valor": round(v, 2)} for k, v in sorted(st_mes.items())],

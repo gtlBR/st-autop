@@ -3,27 +3,18 @@ from flask import Blueprint, Response, g, request
 from ..models import Invoice, LegalReference
 from ..reports import build_excel, build_pdf
 from ..utils.auth import company_required
-from .invoices import item_row, items_query, resumo_por_nota
+from .invoices import item_row, items_query, novo_totais, resumo_por_nota, somar
 
 bp = Blueprint("reports", __name__, url_prefix="/api/companies/<int:company_id>/export")
 
 
 def _collect(company_id):
-    rows, mem, tot = [], [], {"mercadorias": 0.0, "icms_destacado": 0.0, "icms_st_destacado": 0.0, "icms_st_calculado": 0.0,
-                              "icms_st_preliminar": 0.0, "pendentes": 0, "divergencias": 0}
+    rows, mem, tot = [], [], novo_totais()
     for it, inv, sup, tc in items_query(company_id, request.args).all():
         r = item_row(it, inv, sup, tc)
         rows.append(r)
         mem.append({"nf": inv.numero, "n_item": it.n_item, "produto": it.descricao, "memoria": tc.memoria if tc else None})
-        tot["mercadorias"] += r["valor_produto"] or 0
-        tot["icms_destacado"] += r["icms_destacado"] or 0
-        tot["icms_st_destacado"] += r["icms_st_destacado"] or 0
-        if tc:
-            tot["icms_st_calculado" if tc.definitivo else "icms_st_preliminar"] += float(tc.icms_st or 0)
-        if not tc or tc.status in ("AMARELO", "CINZA"):
-            tot["pendentes"] += 1
-        if tc and tc.status == "VERMELHO":
-            tot["divergencias"] += 1
+        somar(tot, it, tc)
     return rows, tot, mem
 
 

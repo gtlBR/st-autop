@@ -25,7 +25,7 @@ DEFAULT_ITEM = dict(cprod="P1", xprod="PASTILHA DE FREIO DIANTEIRA", ncm="870830
 
 
 def make_nfe(n=1, items=None, dest=DEST_CNPJ, emit=EMIT_CNPJ, uf_emit="SC", uf_dest="PR", dh="2026-03-10T10:00:00-03:00",
-             cstat="100", total_frete=None, extra_before_root=""):
+             cstat="100", total_frete=None, extra_before_root="", crt=None):
     items = items or [DEFAULT_ITEM]
     chave = make_chave(n, cnpj=emit)
     dets = ""
@@ -34,6 +34,9 @@ def make_nfe(n=1, items=None, dest=DEST_CNPJ, emit=EMIT_CNPJ, uf_emit="SC", uf_d
         st = ""
         if it.get("csosn"):  # emitente do Simples Nacional
             stt = f"<vBCST>{it['vbcst'] or '0'}</vBCST><pICMSST>19.5</pICMSST><vICMSST>{it['vicmsst']}</vICMSST>" if it.get("vicmsst") else ""
+            if it.get("vicmsstret"):  # CSOSN 500: ST retido anteriormente
+                stt = (f"<vBCSTRet>{it.get('vbcstret') or '0'}</vBCSTRet><pST>{it.get('pst') or '19.50'}</pST>"
+                       f"<vICMSSubstituto>0.00</vICMSSubstituto><vICMSSTRet>{it['vicmsstret']}</vICMSSTRet>")
             cst_tag = f"<ICMSSN{it['csosn']}><orig>{it['orig']}</orig><CSOSN>{it['csosn']}</CSOSN>{stt}</ICMSSN{it['csosn']}>"
         elif it.get("vicmsst"):
             cst_tag = f"<ICMS10><orig>{it['orig']}</orig><CST>10</CST><vBC>{it['vbc']}</vBC><pICMS>{it['picms']}</pICMS><vICMS>{it['vicms']}</vICMS><vBCST>{it['vbcst'] or '0'}</vBCST><pICMSST>19.5</pICMSST><vICMSST>{it['vicmsst']}</vICMSST></ICMS10>"
@@ -52,7 +55,7 @@ def make_nfe(n=1, items=None, dest=DEST_CNPJ, emit=EMIT_CNPJ, uf_emit="SC", uf_d
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>{extra_before_root}
 <nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe{chave}" versao="4.00">
 <ide><mod>55</mod><serie>1</serie><nNF>{n}</nNF><dhEmi>{dh}</dhEmi><natOp>VENDA DE MERCADORIA (DADO DE TESTE)</natOp></ide>
-<emit><CNPJ>{emit}</CNPJ><xNome>FORNECEDOR TESTE SC LTDA</xNome><enderEmit><UF>{uf_emit}</UF></enderEmit></emit>
+<emit><CNPJ>{emit}</CNPJ><xNome>FORNECEDOR TESTE SC LTDA</xNome><enderEmit><UF>{uf_emit}</UF></enderEmit>{f"<CRT>{crt}</CRT>" if crt else ""}</emit>
 <dest><CNPJ>{dest}</CNPJ><xNome>EMPRESA TESTE PR LTDA</xNome><enderDest><UF>{uf_dest}</UF></enderDest></dest>
 {dets}
 <total><ICMSTot><vBC>0</vBC><vICMS>{ticms:.2f}</vICMS><vST>{tst:.2f}</vST><vProd>{tv:.2f}</vProd><vFrete>{tf:.2f}</vFrete><vSeg>0.00</vSeg><vOutro>0.00</vOutro><vIPI>{tipi:.2f}</vIPI><vNF>{tv + tf + tipi:.2f}</vNF></ICMSTot></total>

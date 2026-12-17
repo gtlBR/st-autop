@@ -88,7 +88,7 @@ const API = {
     const r = await Local.request(opts.method || "GET", path, opts.body);
     if (opts.raw) { if (r.status >= 400) throw new Error("Falha na exportação"); return new Blob([r.bytes], { type: r.ctype }); }
     let data = null; try { data = JSON.parse(new TextDecoder().decode(r.bytes)); } catch (e) {}
-    if (r.status >= 400) { const e = new Error((data && (data.error || "")) + (data && data.detalhes ? " — " + data.detalhes.join("; ") : "") || "Erro " + r.status); e.status = r.status; throw e; }
+    if (r.status >= 400) { const e = new Error((data && (data.error || "")) + (data && data.detalhes ? " — " + data.detalhes.join("; ") : "") || "Erro " + r.status); e.status = r.status; e.data = data; throw e; }
     return data;
   },
   setToken() {},

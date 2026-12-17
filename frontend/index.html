@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; font-src https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; font-src https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net https://pypi.org https://files.pythonhosted.org https://brasilapi.com.br https://minhareceita.org https://viacep.com.br; object-src 'none'; base-uri 'self'">
 <title>ST AutoPR — Inteligência Tributária ICMS-ST Autopeças Paraná</title>
 <link rel="icon" href="assets/logo.svg">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-<link href="css/style.css?v=20261216e" rel="stylesheet">
+<link href="css/style.css?v=20261217a" rel="stylesheet">
 </head>
 <body>
 <!-- CARREGAMENTO (o Python roda no navegador) -->
@@ -48,6 +48,7 @@
       <button class="btn btn-sm btn-outline-secondary d-lg-none" id="btn-menu" aria-label="Menu"><i class="bi bi-list"></i></button>
       <div class="d-flex align-items-center gap-2 ms-lg-0 ms-2"><i class="bi bi-building text-brand"></i>
         <select id="company-select" class="form-select form-select-sm" style="min-width:230px" aria-label="Empresa"></select>
+        <button class="btn btn-sm btn-outline-brand" id="btn-edit-company" title="Editar dados da empresa" aria-label="Editar dados da empresa"><i class="bi bi-pencil"></i></button>
         <button class="btn btn-sm btn-outline-brand" id="btn-new-company"><i class="bi bi-plus-lg"></i> Empresa</button></div>
       <div class="ms-auto d-flex gap-1">
         <button class="btn btn-sm btn-outline-secondary" id="btn-backup" title="Baixar uma cópia dos seus dados"><i class="bi bi-download"></i> Backup</button>
@@ -68,9 +69,10 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-<script src="js/api.js?v=20261216e"></script>
-<script src="js/views.js?v=20261216e"></script>
-<script src="js/tributario.js?v=20261216e"></script>
-<script src="js/app.js?v=20261216e"></script>
+<script src="js/api.js?v=20261217a"></script>
+<script src="js/views.js?v=20261217a"></script>
+<script src="js/tributario.js?v=20261217a"></script>
+<script src="js/empresa.js?v=20261217a"></script>
+<script src="js/app.js?v=20261217a"></script>
 </body>
 </html>

@@ -41,7 +41,20 @@ class Company(db.Model):
     cnpj = db.Column(db.String(14), unique=True, nullable=False, index=True)
     razao_social = db.Column(db.String(200), nullable=False)
     uf = db.Column(db.String(2), nullable=False, default="PR")
-    regime = db.Column(db.String(20), nullable=False, default="LUCRO_REAL")  # LUCRO_REAL | LUCRO_PRESUMIDO
+    regime = db.Column(db.String(20), nullable=False, default="LUCRO_REAL")  # SIMPLES_NACIONAL | MEI | LUCRO_PRESUMIDO | LUCRO_REAL
+    nome_fantasia = db.Column(db.String(200))
+    inscricao_estadual = db.Column(db.String(20))
+    logradouro = db.Column(db.String(200))
+    numero = db.Column(db.String(20))
+    complemento = db.Column(db.String(120))
+    bairro = db.Column(db.String(120))
+    municipio = db.Column(db.String(120))
+    cep = db.Column(db.String(8))
+    telefone = db.Column(db.String(20))
+    email = db.Column(db.String(160))
+    situacao_cadastral = db.Column(db.String(60))
+    cnae_principal = db.Column(db.String(200))
+    porte = db.Column(db.String(60))
     created_at = db.Column(db.DateTime(timezone=True), default=_now)
     users = db.relationship("User", secondary=user_companies, back_populates="companies")
 
@@ -69,6 +82,7 @@ class Invoice(db.Model):
     emit_cnpj = db.Column(db.String(14))
     emit_nome = db.Column(db.String(200))
     emit_uf = db.Column(db.String(2))
+    emit_crt = db.Column(db.String(1))  # 1 = Simples Nacional, 2 = Simples (excesso de sublimite), 3 = regime normal
     dest_cnpj = db.Column(db.String(14))
     dest_nome = db.Column(db.String(200))
     dest_uf = db.Column(db.String(2))
@@ -119,6 +133,8 @@ class InvoiceItem(db.Model):
     v_bc_icms_st = db.Column(db.Numeric(18, 2), default=0)
     p_icms_st = db.Column(db.Numeric(8, 4), default=0)
     v_icms_st = db.Column(db.Numeric(18, 2), default=0)
+    p_mva_st = db.Column(db.Numeric(10, 4))  # pMVAST informado no XML (quando houver)
+    st_retido_anterior = db.Column(db.Boolean, default=False)  # ST lido de vICMSSTRet (CST 60 / CSOSN 500)
     v_ipi = db.Column(db.Numeric(18, 2), default=0)
     frete_rateado = db.Column(db.Boolean, default=False)
     invoice = db.relationship("Invoice", back_populates="items")
@@ -173,8 +189,9 @@ class TaxParameter(db.Model):
     __tablename__ = "tax_parameters"
     id = db.Column(db.Integer, primary_key=True)
     classification_id = db.Column(db.Integer, db.ForeignKey("tax_classifications.id"), nullable=False, index=True)
-    uf_origem = db.Column(db.String(2), default="SC")
-    uf_destino = db.Column(db.String(2), default="PR")
+    # Desde a v2 o cadastro é por NCM/CEST: as UFs vêm da nota no cálculo. As colunas ficam só para o histórico.
+    uf_origem = db.Column(db.String(2))
+    uf_destino = db.Column(db.String(2))
     mva_original = db.Column(db.Numeric(10, 6))  # fração: 0.7178 = 71,78%
     mva_ajustada = db.Column(db.Numeric(10, 6))  # opcional: valor fixo já publicado
     aliquota_interna = db.Column(db.Numeric(8, 6))
@@ -250,6 +267,14 @@ class AuditOccurrence(db.Model):
     severidade = db.Column(db.String(10), nullable=False)  # VERMELHO | AMARELO | AZUL | CINZA
     mensagem = db.Column(db.String(500))
     calculation = db.relationship("TaxCalculation", back_populates="occurrences")
+
+
+class AppSetting(db.Model):
+    """Registros internos do sistema (ex.: relatório da migração do cadastro para NCM)."""
+    __tablename__ = "app_settings"
+    key = db.Column(db.String(60), primary_key=True)
+    value = db.Column(db.JSON)
+    updated_at = db.Column(db.DateTime(timezone=True), default=_now, onupdate=_now)
 
 
 class ImportLog(db.Model):

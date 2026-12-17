@@ -1,7 +1,7 @@
 // Cadastro tributário: tela guiada, com janelas (modais) para ver, editar e incluir itens e parâmetros.
 const Trib = {
   st: { q: "", filtro: "todos" },
-  list: [], base: {}, refs: [], el: null, cid: null,
+  list: [], base: {}, refs: [], el: null, cid: null, onDone: null,
 
   fNcm: (n) => { const s = String(n || ""); return s.length === 8 ? `${s.slice(0, 4)}.${s.slice(4, 6)}.${s.slice(6)}` : s; },
   fCest: (c) => { const s = String(c || ""); return s.length === 7 ? `${s.slice(0, 2)}.${s.slice(2, 5)}.${s.slice(5)}` : s || "—"; },
@@ -14,8 +14,17 @@ const Trib = {
 
   async render(el, cid) {
     Trib.el = el; Trib.cid = cid;
-    const [list, base, refs] = await Promise.all([API.req("/api/tax/classifications"), API.req("/api/tax/base-autopecas"), API.req("/api/tax/legal-references")]);
+    const [list, base, refs, mig] = await Promise.all([API.req("/api/tax/classifications"), API.req("/api/tax/base-autopecas"), API.req("/api/tax/legal-references"), API.req("/api/tax/migracao-ncm").catch(() => ({}))]);
     Trib.list = list; Trib.base = base; Trib.refs = refs;
+    const conflitos = (mig.conflitos || []).filter((x) => list.some((c) => c.id === x.classificacao_id && c.parametros.filter((p) => (p.observacoes || "").includes("[Conflito")).length > 1));
+    const migCard = conflitos.length || (mig.ncm_cest_repetidos || []).length || (mig.interestaduais_removidas || []).length || (mig.ncm_em_mais_de_um_cest || []).length ? `<div class="panel mb-3 border border-warning">
+      <h6><i class="bi bi-arrow-left-right"></i> Cadastro convertido para uma linha por NCM/CEST</h6>
+      <p class="small mb-2">O cadastro não depende mais da UF de origem: a alíquota interestadual e a MVA ajustada saem das UFs de cada nota. ${mig.duplicados_unificados ? `${mig.duplicados_unificados} parâmetro(s) iguais foram unificados.` : "Nenhuma linha precisou ser unificada."}</p>
+      ${conflitos.length ? `<div class="small fw-bold text-danger">Para revisar à mão (o sistema não escolheu nenhum valor; esses itens ficam pendentes até você decidir):</div><ul class="small mb-2">${conflitos.map((x) => `<li><a href="#" data-conf="${x.classificacao_id}">${esc(x.detalhe)}</a></li>`).join("")}</ul>` : ""}
+      ${(mig.ncm_cest_repetidos || []).length ? `<div class="small fw-bold">NCM/CEST cadastrado mais de uma vez:</div><ul class="small mb-2">${mig.ncm_cest_repetidos.map((x) => `<li>${esc(x.detalhe)}</li>`).join("")}</ul>` : ""}
+      ${(mig.interestaduais_removidas || []).length ? `<div class="small">Alíquotas interestaduais que estavam cadastradas por linha e agora vêm da nota: ${mig.interestaduais_removidas.map((x) => `${esc(Trib.fNcm(x.ncm))} (${esc(x.aliquota)})`).join(", ")}.</div>` : ""}
+      ${(mig.ncm_em_mais_de_um_cest || []).length ? `<div class="small text-muted">Mesmo NCM em mais de um CEST (não é duplicidade: o CEST da nota escolhe a linha): ${mig.ncm_em_mais_de_um_cest.map((x) => `${esc(Trib.fNcm(x.ncm))} → ${x.cests.map(Trib.fCest).join(" e ")}`).join("; ")}.</div>` : ""}
+    </div>` : "";
     const isAdmin = App.user.role === "admin";
     const n = { todos: list.length, PENDENTE: 0, CONFIRMADO: 0, NAO_ENQUADRADO: 0, sem: 0, naoval: 0 };
     list.forEach((c) => { n[c.situacao] = (n[c.situacao] || 0) + 1; if (!c.parametros.length) n.sem++; else if (!c.parametros.some((p) => p.validado_juridicamente)) n.naoval++; });
@@ -23,9 +32,10 @@ const Trib = {
     const passo = (num, ok, titulo, texto, acao) => `<div class="col-md-4"><div class="panel h-100 trib-step ${ok ? "ok" : ""}"><div class="d-flex align-items-center gap-2 mb-1"><span class="n">${ok ? '<i class="bi bi-check-lg"></i>' : num}</span><b>${titulo}</b></div><div class="small text-muted mb-2">${texto}</div>${acao || ""}</div></div>`;
     el.innerHTML = `<div class="d-flex flex-wrap align-items-center mb-1 gap-2"><h4 class="text-brand fw-bold mb-0">Cadastro tributário</h4>
         ${isAdmin ? '<button class="btn btn-sm btn-brand ms-auto" id="t-new"><i class="bi bi-plus-lg"></i> Novo item</button>' : ""}</div>
-      <p class="text-muted small mb-3">Aqui ficam os NCMs de autopeças com CEST, MVA e alíquota que o ST AutoPR usa para calcular o ICMS-ST. Clique em qualquer linha para ver os detalhes e editar.</p>
+      <p class="text-muted small mb-3">Uma linha por NCM/CEST, com MVA original e alíquota interna do estado de destino. Vale para qualquer UF de origem: a alíquota interestadual (4%, 7% ou 12%) e a MVA ajustada são calculadas pelas UFs de cada nota. Clique em qualquer linha para ver os detalhes e editar.</p>
+      ${migCard}
       <div class="row g-3 mb-3">
-        ${passo(1, base.carregada, "Base de autopeças", base.carregada ? `${base.linhas} NCMs carregados, com a fonte legal de cada um.` : "Carregue a base pronta de NCMs de autopeças SC → PR.", isAdmin && !base.carregada ? '<button class="btn btn-sm btn-brand" id="t-load"><i class="bi bi-database-add"></i> Carregar base</button>' : "")}
+        ${passo(1, base.carregada, "Base de autopeças", base.carregada ? `${base.linhas} NCMs carregados, com a fonte legal de cada um.` : "Carregue a base pronta de NCMs de autopeças (destino PR).", isAdmin && !base.carregada ? '<button class="btn btn-sm btn-brand" id="t-load"><i class="bi bi-database-add"></i> Carregar base</button>' : "")}
         ${passo(2, validada, "Conferência", validada ? "Base conferida: a apuração sai definitiva." : `${base.confirmadas || 0} de ${base.linhas || 0} itens conferidos. Até conferir, os valores saem como preliminares.`, isAdmin && base.linhas && !validada ? '<button class="btn btn-sm btn-outline-brand" id="t-val"><i class="bi bi-check2-square"></i> Conferir e validar a base</button>' : "")}
         ${passo(3, false, "Planilha (opcional)", "Use uma planilha para incluir ou alterar muitos itens de uma vez.", `<div class="d-flex flex-wrap gap-2"><button class="btn btn-sm btn-outline-brand" id="t-tpl"><i class="bi bi-download"></i> Baixar modelo</button>${isAdmin ? '<button class="btn btn-sm btn-outline-brand" id="t-imp"><i class="bi bi-upload"></i> Importar planilha</button><input type="file" id="t-fx" accept=".xlsx" class="d-none">' : ""}</div>`)}
       </div>
@@ -49,6 +59,7 @@ const Trib = {
     el.querySelector("#t-q").oninput = (e) => { Trib.st.q = e.target.value; Trib.filtrar(); };
     el.querySelectorAll("#t-chips .chip").forEach((b) => (b.onclick = () => { Trib.st.filtro = b.dataset.f; el.querySelectorAll("#t-chips .chip").forEach((x) => x.classList.toggle("active", x === b)); Trib.filtrar(); }));
     el.querySelectorAll("tr[data-id]").forEach((tr) => (tr.onclick = () => Trib.detalhe(Number(tr.dataset.id))));
+    el.querySelectorAll("[data-conf]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); Trib.detalhe(Number(a.dataset.conf), "param"); }));
     el.querySelector("#t-tpl").onclick = async () => { const b = await API.req("/api/tax/template.xlsx", { raw: true }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "modelo_enquadramento_st_autopr.xlsx"; a.click(); };
     if (!isAdmin) return;
     el.querySelector("#t-new").onclick = () => Trib.novoItem();
@@ -66,7 +77,25 @@ const Trib = {
     });
     const c = Trib.el.querySelector("#t-count"); if (c) c.textContent = `${vis} de ${Trib.list.length} itens`;
   },
-  recarregar() { return Trib.render(Trib.el, Trib.cid); },
+  async recarregar() {
+    if (Trib.el && document.body.contains(Trib.el) && (location.hash || "").startsWith("#tributario")) return Trib.render(Trib.el, Trib.cid);
+    return Trib.prepare(true);
+  },
+  // carrega lista e referências sem desenhar a tela (usado a partir da apuração)
+  async prepare(force = false) {
+    if (!force && Trib.list.length && Trib.refs.length) return;
+    const [list, refs] = await Promise.all([API.req("/api/tax/classifications"), API.req("/api/tax/legal-references")]);
+    Trib.list = list; Trib.refs = refs;
+  },
+  // depois de salvar MVA/alíquota: recalcula os itens pendentes da empresa aberta, sem reimportar XML
+  async aposSalvar() {
+    const cb = Trib.onDone; Trib.onDone = null;
+    if (cb) { await cb(); return true; }
+    if (App.cid) {
+      try { const r = await API.req(`/api/companies/${App.cid}/apuracao/pendentes`, { method: "POST", body: {} }); if (r.itens_apurados) App.toast(`${r.itens_apurados} item(ns) pendente(s) recalculado(s) com o cadastro novo.`, "info"); } catch (e) { /* sem notas */ }
+    }
+    return false;
+  },
 
   // ---------- Janela de detalhes ----------
   detalhe(id, aba = "resumo") {
@@ -88,12 +117,12 @@ const Trib = {
         ${c.observacoes ? `<div class="small"><b>Fonte e observações</b><div class="text-muted" style="white-space:pre-wrap">${esc(c.observacoes)}</div></div>` : ""}
       </div>
       <div data-pane="param" class="${aba === "param" ? "" : "d-none"}">
-        <p class="small text-muted">Cada parâmetro vale para um período (vigência). O ST AutoPR usa o que estiver vigente na data de emissão da nota.</p>
+        <p class="small text-muted">Cada parâmetro vale para um período (vigência) e para qualquer UF de origem. O ST AutoPR usa o que estiver vigente na data de emissão da nota e calcula a alíquota interestadual e a MVA ajustada pelas UFs da nota.</p>
         ${c.parametros.map((x) => `<div class="border rounded-3 p-2 mb-2">
-          <div class="d-flex flex-wrap align-items-center gap-2"><b>${esc(x.uf_origem)} → ${esc(x.uf_destino)}</b><span class="small text-muted">de ${fdate(x.vigencia_inicio)} a ${x.vigencia_fim ? fdate(x.vigencia_fim) : "hoje"} · versão ${x.versao}</span>
+          <div class="d-flex flex-wrap align-items-center gap-2"><b>${x.uf_origem ? `${esc(x.uf_origem)} → ${esc(x.uf_destino)}` : "Qualquer origem"}</b>${(x.observacoes || "").includes("[Conflito") ? ' <span class="st st-VERMELHO" title="Valores diferentes vindos da conversão por NCM: edite ou exclua os que não valem">conflito</span>' : ""}<span class="small text-muted">de ${fdate(x.vigencia_inicio)} a ${x.vigencia_fim ? fdate(x.vigencia_fim) : "hoje"} · versão ${x.versao}</span>
             ${x.validado_juridicamente ? '<span class="st st-VERDE">validado</span>' : '<span class="st st-AMARELO">a conferir</span>'}
             <span class="ms-auto d-flex gap-1"><button class="btn btn-sm btn-outline-secondary" data-hist="${x.id}"><i class="bi bi-clock-history"></i> Histórico</button>${isAdmin ? `<button class="btn btn-sm btn-outline-brand" data-edit="${x.id}"><i class="bi bi-pencil"></i> Editar</button>` : ""}</span></div>
-          <div class="row small mt-1 g-1"><div class="col-6 col-md-3">MVA original<br><b>${Trib.fPct(x.mva_original)}</b></div><div class="col-6 col-md-3">Alíquota interna<br><b>${Trib.fPct(x.aliquota_interna)}</b></div><div class="col-6 col-md-3">Alíquota interestadual<br><b>${x.aliquota_interestadual !== null ? Trib.fPct(x.aliquota_interestadual) : "pela nota"}</b></div><div class="col-6 col-md-3">Referência legal<br><b>${esc(x.legal_reference || "—")}</b></div></div>
+          <div class="row small mt-1 g-1"><div class="col-6 col-md-3">MVA original<br><b>${Trib.fPct(x.mva_original)}</b></div><div class="col-6 col-md-3">Alíquota interna<br><b>${Trib.fPct(x.aliquota_interna)}</b></div><div class="col-6 col-md-3">Alíquota interestadual<br><b>pelas UFs da nota</b></div><div class="col-6 col-md-3">Referência legal<br><b>${esc(x.legal_reference || "—")}</b></div></div>
           <div class="small text-muted mt-1">Dedução: ${esc(Trib.DED[x.deducao_icms] || x.deducao_icms)}. ${x.ipi_integra_base ? "IPI entra na base." : "IPI fora da base."} ${x.usa_mva_ajustada ? "Usa MVA ajustada." : "Usa MVA original."}</div>
           <div class="small mt-2 d-none" data-histbox="${x.id}"></div></div>`).join("") || '<div class="text-muted small mb-2">Este item ainda não tem MVA e alíquota. Sem isso o ICMS-ST não é calculado.</div>'}
         ${isAdmin ? '<button class="btn btn-sm btn-brand" id="d-addp"><i class="bi bi-plus-lg"></i> Adicionar MVA e alíquota</button>' : ""}
@@ -118,7 +147,7 @@ const Trib = {
   },
 
   camposItem(c) {
-    c = c || {}; const novo = !c.id;
+    c = c || {}; const novo = !c.id || c._novo;
     const sel = (name, opts, cur) => `<select class="form-select form-select-sm" name="${name}">${opts.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
     return `<div class="row g-2">
       <div class="col-md-4"><label class="form-label small">NCM</label><input class="form-control form-control-sm mono" name="ncm" value="${esc(c.ncm || "")}" ${novo ? 'required placeholder="Ex.: 87089990"' : "disabled"}><div class="form-text">${novo ? "De 4 a 8 dígitos. Com menos de 8, vale para todo o grupo." : "O NCM não pode ser alterado."}</div></div>
@@ -134,10 +163,13 @@ const Trib = {
   },
 
   // ---------- Novo item (janela com dois passos) ----------
-  novoItem() {
-    App.modal("Novo item do cadastro", `<form id="n-form">
+  async novoItem(pre = null, onDone = null) {
+    await Trib.prepare();
+    Trib.onDone = onDone;
+    App.modal(pre ? "Cadastrar este NCM" : "Novo item do cadastro", `<form id="n-form">
       <div class="d-flex gap-3 small mb-3"><span class="flow-step"><span class="n">1</span> Dados do NCM</span><span class="flow-step text-muted"><span class="n" style="background:#c9b3e3">2</span> MVA e alíquota</span></div>
-      ${Trib.camposItem(null)}
+      ${pre ? `<div class="alert alert-light border small py-2">NCM e CEST vieram da nota${pre.descricao ? ` (produto: ${esc(pre.descricao)})` : ""}. Confira na legislação antes de salvar; depois de cadastrar a MVA e a alíquota, os itens pendentes são recalculados sem reimportar o XML.</div>` : ""}
+      ${Trib.camposItem(pre ? { ncm: pre.ncm, cest: pre.cest, situacao: "PENDENTE", _novo: true } : null)}
       <div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" id="n-next" checked><label class="form-check-label small" for="n-next">Em seguida, cadastrar a MVA e a alíquota deste item</label></div>
       <button class="btn btn-brand mt-3"><i class="bi bi-check-lg"></i> Salvar item</button></form>`, '<button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>');
     App.$("#n-form").onsubmit = async (e) => {
@@ -145,28 +177,24 @@ const Trib = {
       try {
         const c = await API.req("/api/tax/classifications", { method: "POST", body: v }); App.toast("Item cadastrado", "success");
         const seguir = App.$("#n-next").checked; await Trib.recarregar();
-        if (seguir) Trib.formParam(Trib.list.find((x) => x.id === c.id) || c, null); else App.modalEl.hide();
+        if (seguir) Trib.formParam(Trib.list.find((x) => x.id === c.id) || c, null); else { App.modalEl.hide(); await Trib.aposSalvar(); }
       } catch (err) { App.toast(err.message, "danger"); }
     };
   },
 
   // ---------- Janela de MVA e alíquota ----------
   formParam(c, p) {
-    const ed = !!p; p = p || { uf_origem: "SC", uf_destino: "PR", deducao_icms: "MENOR_ENTRE_DESTACADO_E_LEGAL", usa_mva_ajustada: true, ipi_integra_base: true, validado_juridicamente: false };
-    const ufs = ["SC", "RS", "SP", "PR", "MG", "RJ", "GO", "ES", "MS", "MT", "BA", "PE", "CE", "DF"]; if (!ufs.includes(p.uf_origem)) ufs.push(p.uf_origem);
+    const ed = !!p; p = p || { deducao_icms: "MENOR_ENTRE_DESTACADO_E_LEGAL", usa_mva_ajustada: true, ipi_integra_base: true, validado_juridicamente: false };
     const pctIn = (name, label, hint, req) => `<div class="col-md-4"><label class="form-label small">${label}</label><div class="input-group input-group-sm"><input class="form-control" name="${name}" inputmode="decimal" value="${esc(Trib.inPct(p[name]))}" ${req ? "required" : ""} placeholder="${hint}"><span class="input-group-text">%</span></div></div>`;
-    const interest = p.aliquota_interestadual === null || p.aliquota_interestadual === undefined ? "" : Trib.inPct(p.aliquota_interestadual);
     App.modal(`${ed ? "Editar" : "Adicionar"} MVA e alíquota · <span class="mono">NCM ${esc(Trib.fNcm(c.ncm))}</span>`, `<form id="p-form">
       <h6 class="small fw-bold text-brand">Percentuais</h6>
       <div class="row g-2 mb-3">
         ${pctIn("mva_original", "MVA original", "Ex.: 71,78", true)}
-        ${pctIn("aliquota_interna", "Alíquota interna no PR", "Ex.: 19,5", true)}
-        <div class="col-md-4"><label class="form-label small">Alíquota interestadual</label><select class="form-select form-select-sm" name="aliquota_interestadual">${[["", "Usar a da nota"], ["12", "12%"], ["7", "7%"], ["4", "4% (importados)"]].map(([v, l]) => `<option value="${v}" ${v === interest ? "selected" : ""}>${l}</option>`).join("")}${interest && !["12", "7", "4"].includes(interest) ? `<option value="${esc(interest)}" selected>${esc(interest)}%</option>` : ""}</select></div>
+        ${pctIn("aliquota_interna", "Alíquota interna do estado de destino", "Ex.: 19,5", true)}
+        <div class="col-md-4 small text-muted pt-md-4">A alíquota interestadual (4%, 7% ou 12%) e a MVA ajustada não são cadastradas: saem das UFs de cada nota.</div>
       </div>
-      <h6 class="small fw-bold text-brand">Operação e vigência</h6>
+      <h6 class="small fw-bold text-brand">Vigência</h6>
       <div class="row g-2 mb-3">
-        <div class="col-6 col-md-3"><label class="form-label small">UF de origem</label><select class="form-select form-select-sm" name="uf_origem">${ufs.map((u) => `<option ${u === p.uf_origem ? "selected" : ""}>${u}</option>`).join("")}</select></div>
-        <div class="col-6 col-md-3"><label class="form-label small">UF de destino</label><select class="form-select form-select-sm" name="uf_destino"><option selected>PR</option></select></div>
         <div class="col-6 col-md-3"><label class="form-label small">Vale a partir de</label><input type="date" class="form-control form-control-sm" name="vigencia_inicio" value="${esc(p.vigencia_inicio || "")}" required></div>
         <div class="col-6 col-md-3"><label class="form-label small">Vale até</label><input type="date" class="form-control form-control-sm" name="vigencia_fim" value="${esc(p.vigencia_fim || "")}"><div class="form-text">Vazio = sem data final.</div></div>
       </div>
@@ -193,7 +221,8 @@ const Trib = {
       Object.keys(v).forEach((k) => v[k] === "" && delete v[k]);
       try {
         await API.req(ed ? `/api/tax/parameters/${p.id}` : `/api/tax/classifications/${c.id}/parameters`, { method: ed ? "PUT" : "POST", body: v });
-        App.toast(ed ? "Parâmetro atualizado" : "MVA e alíquota cadastradas", "success"); await Trib.recarregar(); Trib.detalhe(c.id, "param");
+        App.toast(ed ? "Parâmetro atualizado" : "MVA e alíquota cadastradas", "success"); await Trib.recarregar();
+        if (await Trib.aposSalvar()) App.modalEl.hide(); else Trib.detalhe(c.id, "param");
       } catch (err) { App.toast(err.message, "danger"); }
     };
   },

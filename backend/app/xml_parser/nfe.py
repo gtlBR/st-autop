@@ -83,6 +83,25 @@ def parse_cancel_event(xml_bytes: bytes):
     return _t(ev, "n:chNFe")
 
 
+def _ler_st(icms):
+    """Lê o ICMS-ST do grupo ICMS do item.
+    - CST 10/30/70/90 e CSOSN 201/202/203/900: ST cobrado nesta nota (vBCST, pMVAST, pICMSST, vICMSST).
+    - CST 60 e CSOSN 500: ST retido anteriormente, informado em vBCSTRet / pST / vICMSSTRet
+      (o grupo pode trazer também vICMSSubstituto). Esses campos são lidos como base, alíquota e valor do ST do item,
+      marcados como "retido anteriormente", para que o item seja tratado como ST já recolhido e não como pendente.
+    """
+    z = Decimal("0")
+    if icms is None:
+        return {"v_bc_icms_st": z, "p_icms_st": z, "v_icms_st": z, "p_mva_st": None, "st_retido_anterior": False}
+    v_st = _d(icms, "n:vICMSST")
+    out = {"v_bc_icms_st": _d(icms, "n:vBCST"), "p_icms_st": _d(icms, "n:pICMSST"), "v_icms_st": v_st,
+           "p_mva_st": _d(icms, "n:pMVAST") if _t(icms, "n:pMVAST") else None, "st_retido_anterior": False}
+    if v_st == 0 and _t(icms, "n:vICMSSTRet") is not None:
+        out.update(v_bc_icms_st=_d(icms, "n:vBCSTRet"), p_icms_st=_d(icms, "n:pST"), v_icms_st=_d(icms, "n:vICMSSTRet"),
+                   st_retido_anterior=True)
+    return out
+
+
 def parse_nfe_xml(xml_bytes: bytes) -> dict:
     root = _parse(xml_bytes)
     inf = root.find(".//n:infNFe", NS)
@@ -111,6 +130,7 @@ def parse_nfe_xml(xml_bytes: bytes) -> dict:
         "data_entrada": _date(_t(inf, "n:ide/n:dhSaiEnt") or _t(inf, "n:ide/n:dSaiEnt")),
         "natureza_operacao": _t(inf, "n:ide/n:natOp"),
         "emit_cnpj": _t(emit, "n:CNPJ"), "emit_nome": _t(emit, "n:xNome"), "emit_uf": _t(emit, "n:enderEmit/n:UF"),
+        "emit_crt": _t(emit, "n:CRT"),
         "dest_cnpj": _t(dest, "n:CNPJ") or _t(dest, "n:CPF"), "dest_nome": _t(dest, "n:xNome"),
         "dest_uf": _t(dest, "n:enderDest/n:UF"),
         "v_prod": _d(tot, "n:vProd"), "v_nf": _d(tot, "n:vNF"), "v_frete": _d(tot, "n:vFrete"),
@@ -129,6 +149,7 @@ def parse_nfe_xml(xml_bytes: bytes) -> dict:
         icms = icms_grp[0] if icms_grp is not None and len(icms_grp) else None
         cst = (_t(icms, "n:CST") or _t(icms, "n:CSOSN")) if icms is not None else None
         orig = _t(icms, "n:orig") if icms is not None else None
+        st = _ler_st(icms)
         ipi_v = _d(imp.find("n:IPI/n:IPITrib", NS), "n:vIPI") if imp is not None and imp.find("n:IPI/n:IPITrib", NS) is not None else Decimal("0")
         items.append({
             "n_item": int(det.get("nItem", "0")),
@@ -141,9 +162,7 @@ def parse_nfe_xml(xml_bytes: bytes) -> dict:
             "v_bc_icms": _d(icms, "n:vBC") if icms is not None else Decimal("0"),
             "p_icms": _d(icms, "n:pICMS") if icms is not None else Decimal("0"),
             "v_icms": _d(icms, "n:vICMS") if icms is not None else Decimal("0"),
-            "v_bc_icms_st": _d(icms, "n:vBCST") if icms is not None else Decimal("0"),
-            "p_icms_st": _d(icms, "n:pICMSST") if icms is not None else Decimal("0"),
-            "v_icms_st": _d(icms, "n:vICMSST") if icms is not None else Decimal("0"),
+            **st,
             "v_ipi": ipi_v, "frete_rateado": False,
         })
     # Rateio proporcional de frete/seguro/outras despesas quando só informados no total

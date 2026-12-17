@@ -34,7 +34,8 @@ def audit_item(item, cls: dict, calc: dict, cfg=None):
 
     c = cls["classificacao"]
     if c == "NAO_LOCALIZADO":
-        add("NCM_NAO_LOCALIZADO", "CINZA", "NCM não localizado na tabela de enquadramento (não implica ausência de ST).")
+        add("NCM_NAO_LOCALIZADO", "CINZA", f"NCM {ncm or '—'} sem cadastro tributário: item pendente, nenhum valor calculado "
+            "(não implica ausência de ST). Cadastre o NCM para calcular.")
     elif c == "PENDENTE":
         add("CLASSIFICACAO_PENDENTE", "AMARELO", "CLASSIFICAÇÃO PENDENTE DE VALIDAÇÃO. " + " ".join(cls.get("motivos", [])))
     elif c == "NAO_ENQUADRADO":
@@ -42,20 +43,32 @@ def audit_item(item, cls: dict, calc: dict, cfg=None):
 
     tipo = "CSOSN" if (item.cst or "") and len(item.cst) == 3 else "CST"
     sujeito = bool(cls.get("rule")) and c in ("CONFIRMADO", "PENDENTE")
-    if st_dest > 0:
+    retido_ant = bool(getattr(item, "st_retido_anterior", False))
+    if st_dest > 0 and retido_ant:
+        add("ST_RETIDO_ANTERIOR", "AZUL",
+            f"ICMS-ST retido anteriormente informado no XML ({tipo} {item.cst}): valor {st_dest}, lido de vICMSSTRet. "
+            "Nada a recolher pelo destinatário nesta entrada; guardar o XML como comprovante.")
+        if Decimal(item.v_bc_icms_st or 0) <= 0:
+            add("BASE_ST_INCONSISTENTE", "AMARELO", "O XML informa o ICMS-ST retido anteriormente, mas não a base (vBCSTRet).")
+    elif st_dest > 0:
         add("ST_DESTACADO", "AZUL", f"ICMS-ST destacado ({st_dest}) — validar retenção, base e recolhimento; evitar duplicidade.")
         if item.cst and item.cst not in CST_COM_ST:
             add("CST_INCOMPATIVEL", "VERMELHO", f"{tipo} {item.cst} incompatível com ICMS-ST destacado.")
         if item.v_bc_icms_st in (None, 0) or Decimal(item.v_bc_icms_st or 0) <= 0:
             add("BASE_ST_INCONSISTENTE", "VERMELHO", "ICMS-ST destacado sem base de cálculo ST.")
     elif item.cst in CST_COBRA_ST:
+        if calc.get("calculado"):
+            fim = (f"O ICMS-ST foi calculado pelo NCM ({calc['icms_st']}), como devido pelo destinatário"
+                   + ("." if calc.get("definitivo") else ", como prévia ainda não validada."))
+        else:
+            fim = "O ICMS-ST não foi calculado: falta cadastro ou parâmetro para este NCM."
         add("CST_INCOMPATIVEL", "VERMELHO",
-            f"{tipo} {item.cst} indica ICMS-ST cobrado na nota, mas a nota não traz valor de ICMS-ST. "
-            "O ICMS-ST foi calculado pelo NCM, como devido pelo destinatário.")
-    if item.cst in CST_ST_ANTERIOR:
+            f"{tipo} {item.cst} indica ICMS-ST cobrado na nota, mas a nota não traz valor de ICMS-ST. " + fim)
+    if item.cst in CST_ST_ANTERIOR and st_dest <= 0:
         add("CST60_ENTRADA", "AMARELO",
-            f"{tipo} {item.cst} (ICMS-ST retido anteriormente) em compra de SC: confirmar a retenção antes de recolher o valor calculado.")
-    if sujeito and tipo == "CSOSN" and calc.get("calculado"):
+            f"{tipo} {item.cst} indica ICMS-ST retido anteriormente, mas o XML não traz o valor retido (vICMSSTRet): "
+            "confirmar a retenção com o fornecedor antes de recolher qualquer valor.")
+    if sujeito and tipo == "CSOSN" and calc.get("calculado") and st_dest <= 0:
         add("REMETENTE_SIMPLES", "VERDE",
             "Remetente do Simples Nacional: usada a MVA original (sem ajuste). A dedução segue o critério cadastrado (menor entre o ICMS destacado e o legal); sem ICMS destacado, nada é deduzido. Conferir.")
 
@@ -71,7 +84,7 @@ def audit_item(item, cls: dict, calc: dict, cfg=None):
         esp = Decimal(item.v_bc_icms) * Decimal(item.p_icms) / 100
         if abs(esp - Decimal(item.v_icms)) > TOL:
             add("BASE_ICMS_INCONSISTENTE", "VERMELHO", "ICMS destacado não confere com base × alíquota.")
-    if st_dest > 0 and calc.get("memoria"):
+    if st_dest > 0 and not retido_ant and calc.get("memoria"):
         dif = abs(Decimal(calc["memoria"]["icms_st"]) - st_dest)
         if dif > TOL:
             add("ST_DIVERGENTE", "VERMELHO", f"ICMS-ST destacado ({st_dest}) diverge do calculado ({calc['memoria']['icms_st']}).")
@@ -85,5 +98,7 @@ def audit_item(item, cls: dict, calc: dict, cfg=None):
         status = "VERDE" if calc.get("definitivo") else "AMARELO"
     if status == "VERDE" and not calc.get("definitivo") and c != "NAO_ENQUADRADO":
         status = "AMARELO"
+    if st_dest > 0 and status in ("AMARELO", "CINZA"):
+        status = "AZUL"  # ST já destacado/retido: nada a recolher, mesmo sem cadastro do NCM
     occ = [o for o in occ if o["severidade"] != "VERDE" or o["codigo"] in ("ST_SEM_RETENCAO", "REMETENTE_SIMPLES")]
     return status, occ

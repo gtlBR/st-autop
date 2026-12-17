@@ -51,10 +51,14 @@ def create_app(config_class=Config):
             db.create_all()
         from .services.seed import seed_legal_references
         from .services.base_autopecas import seed_base_autopecas
+        from .services.migracao_ncm import migrar_para_ncm
+        from .services.schema import upgrade_schema
         try:
+            upgrade_schema()  # colunas novas em bancos já existentes no navegador (sem migrations no Pyodide)
             seed_legal_references()
             if not app.config.get("TESTING"):
                 seed_base_autopecas()
+                migrar_para_ncm()  # uma vez por banco: cadastro por par de UFs → tabela única por NCM/CEST
         except Exception:  # tabelas ainda não migradas (primeiro deploy)
             db.session.rollback()
     return app

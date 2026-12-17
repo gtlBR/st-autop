@@ -213,7 +213,7 @@ def seed_base_autopecas(force=False):
                                   item_anexo_ix="Art. 28 (tabela do RICMS/PR não conferida)", destinacao="REVENDA",
                                   situacao="PENDENTE", observacoes=f"{MARCA} NCM/SH {ncm}. {FONTE_LISTA}")
             c.parameters.append(TaxParameter(
-                uf_origem="SC", uf_destino="PR", mva_original=MVA_ORIGINAL, aliquota_interna=ALIQ_INTERNA,
+                uf_origem=None, uf_destino=None, mva_original=MVA_ORIGINAL, aliquota_interna=ALIQ_INTERNA,
                 modalidade="DESTINATARIO_MVA_AJUSTADA", usa_mva_ajustada=True, ipi_integra_base=True,
                 deducao_icms="MENOR_ENTRE_DESTACADO_E_LEGAL", legal_reference_id=ref_mva.id, fundamentacao=FUNDAMENTACAO,
                 vigencia_inicio=VIGENCIA_INICIO, validado_juridicamente=False, observacoes=f"{MARCA} {OBS_PARAM}"))

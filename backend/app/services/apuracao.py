@@ -3,7 +3,8 @@ from decimal import Decimal
 
 from ..extensions import db
 from ..models import (AuditOccurrence, CalculationVersion, Invoice, InvoiceItem, TaxClassification, TaxCalculation)
-from ..tax_engine import ENGINE_VERSION, ItemInput, ParamRule, Rule, calculate_item, classify_item, params_fingerprint
+from ..tax_engine import (ENGINE_VERSION, ItemInput, ParamRule, Rule, calculate_item, classify_item, params_fingerprint,
+                          situacao_calculo)
 from ..validators import audit_item
 
 
@@ -32,11 +33,25 @@ def load_rules(today=None):
 
 def to_input(it: InvoiceItem, inv: Invoice, company) -> ItemInput:
     return ItemInput(
-        uf_origem=inv.emit_uf, uf_destino=inv.dest_uf, regime=company.regime, finalidade="REVENDA",
+        uf_origem=inv.emit_uf, uf_destino=inv.dest_uf or company.uf, regime=company.regime, finalidade="REVENDA",
         ncm=it.ncm or "", cest=it.cest, cfop=it.cfop, cst=it.cst, origem=it.origem, descricao=it.descricao or "",
         data_emissao=inv.data_emissao, v_prod=_f(it.v_prod), v_desc=_f(it.v_desc), v_frete=_f(it.v_frete),
         v_seg=_f(it.v_seg), v_outro=_f(it.v_outro), v_ipi=_f(it.v_ipi), v_bc_icms=_f(it.v_bc_icms),
-        v_icms=_f(it.v_icms), p_icms=_f(it.p_icms), v_icms_st=_f(it.v_icms_st), v_bc_icms_st=_f(it.v_bc_icms_st))
+        v_icms=_f(it.v_icms), p_icms=_f(it.p_icms), v_icms_st=_f(it.v_icms_st), v_bc_icms_st=_f(it.v_bc_icms_st),
+        st_retido_anterior=bool(it.st_retido_anterior), crt=inv.emit_crt)
+
+
+def invoices_com_pendencia(company):
+    """Notas com algum item pendente (sem cadastro, sem parâmetro, prévia não validada) ou ainda não apurado."""
+    from ..tax_engine import SITUACOES_PENDENTES
+    ids = set()
+    for inv in Invoice.query.filter_by(company_id=company.id, cancelada=False).all():
+        for it in inv.items:
+            tc = TaxCalculation.query.filter_by(item_id=it.id, is_current=True).first()
+            if tc is None or (tc.memoria or {}).get("situacao_calculo") in SITUACOES_PENDENTES or not (tc.memoria or {}).get("situacao_calculo"):
+                ids.add(inv.id)
+                break
+    return sorted(ids)
 
 
 def run_apuracao(company, user, invoice_ids=None):
@@ -60,6 +75,8 @@ def run_apuracao(company, user, invoice_ids=None):
             retido = calc.get("retido_origem")
             memoria = calc.get("memoria") or {"tipo": "SEM CÁLCULO", "motivo": calc.get("motivo_nao_calculo"),
                                               "motivos_classificacao": cls.get("motivos")}
+            sit, sit_txt = situacao_calculo(ii, cls, calc)
+            memoria["situacao_calculo"], memoria["situacao_texto"] = sit, sit_txt
             memoria["classificacao"] = cls["classificacao"]
             memoria["motivos_classificacao"] = cls.get("motivos")
             tc = TaxCalculation(

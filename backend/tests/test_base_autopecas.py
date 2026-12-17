@@ -31,7 +31,7 @@ def test_base_carrega_uma_vez_com_fonte_e_pendente(app):
         assert 4 <= len(c.ncm) <= 8 and c.ncm.isdigit()
         assert c.situacao == "PENDENTE" and "Conv. ICMS 142/2018" in c.observacoes
         (p,) = c.parameters
-        assert (p.uf_origem, p.uf_destino) == ("SC", "PR")
+        assert (p.uf_origem, p.uf_destino, p.aliquota_interestadual) == (None, None, None)  # cadastro único por NCM
         assert p.mva_original == Decimal("0.7178") and p.aliquota_interna == Decimal("0.195")
         assert p.vigencia_inicio == date(2024, 3, 13) and p.vigencia_fim is None
         assert p.validado_juridicamente is False and p.legal_reference_id == ref571.id

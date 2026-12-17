@@ -49,7 +49,7 @@ def test_aliquota_interestadual_legal():
     assert aliquota_interestadual_legal("SC", "PR", "0")[0] == D("0.12")
     assert aliquota_interestadual_legal("SC", "PR", "1")[0] == D("0.04")
     assert aliquota_interestadual_legal("SC", "BA", "0")[0] == D("0.07")
-    assert aliquota_interestadual_legal("SC", "PR", "0", override=D("0.07"))[0] == D("0.07")
+    assert aliquota_interestadual_legal("ES", "BA", "0")[0] == D("0.12")  # ES não é S/SE para a regra dos 7%
 
 
 # --- cálculo completo (conferido à mão): BC=1150; MVAaj=0.54; BCST=1771.00; ICMS bruto=354.20; dedução 126 → 228.20 ---

@@ -48,9 +48,8 @@ const App = {
     if (needsCompany && !App.cid) { el.innerHTML = '<div class="panel text-center p-5"><i class="bi bi-building fs-1 text-brand"></i><h5 class="mt-2">Cadastre ou selecione uma empresa</h5><p class="text-muted">Informe o CNPJ do estabelecimento paranaense destinatário.</p><button class="btn btn-brand" id="b-first">Cadastrar empresa</button></div>'; App.$("#b-first").onclick = App.newCompany; return; }
     try { await (Views[v] || Views.dashboard)(el, App.cid); } catch (e) { el.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`; }
   },
-  newCompany() {
-    App.form("Nova empresa (destinatária no Paraná)", [["cnpj", "CNPJ"], ["razao_social", "Razão social"], ["regime", "Regime (LUCRO_REAL | LUCRO_PRESUMIDO)", "LUCRO_REAL"]], async (v) => { const c = await API.req("/api/companies", { method: "POST", body: v }); sessionStorage.setItem("st_cid", c.id); await App.loadCompanies(); App.route(); });
-  },
+  newCompany() { Empresa.abrir(); },
+  editCompany() { const c = App.companies.find((x) => x.id === App.cid); if (c) Empresa.abrir(c); else Empresa.abrir(); },
 };
 document.addEventListener("DOMContentLoaded", () => {
   let mode = "login";
@@ -67,6 +66,7 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (ex) { err.textContent = ex.message; err.classList.remove("d-none"); }
   };
   App.$("#btn-new-company").onclick = App.newCompany;
+  App.$("#btn-edit-company").onclick = App.editCompany;
   App.$("#btn-backup").onclick = () => Local.backup().catch((e) => App.toast(e.message, "danger"));
   App.$("#in-restore").onchange = (e) => { const f = e.target.files[0]; if (f && confirm("Restaurar este backup? Os dados atuais deste navegador serão substituídos.")) Local.restore(f).catch((x) => App.toast(x.message, "danger")); e.target.value = ""; };
   App.$("#btn-wipe").onclick = () => { if (confirm("Apagar todas as empresas, notas e cadastros guardados neste navegador? Faça um backup antes, se quiser guardar.")) Local.wipe(); };

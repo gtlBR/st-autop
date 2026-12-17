@@ -14,7 +14,7 @@ from ..utils.auth import admin_required, auth_required
 bp = Blueprint("tax", __name__, url_prefix="/api/tax")
 
 TEMPLATE_COLS = ["NCM", "CEST", "DESCRICAO_LEGAL", "PALAVRAS_CHAVE", "SEGMENTO", "ITEM_CONV_142", "ITEM_ANEXO_IX", "DESTINACAO",
-                 "SITUACAO", "UF_ORIGEM", "UF_DESTINO", "MVA_ORIGINAL_%", "MVA_AJUSTADA_%", "ALIQ_INTERNA_%", "ALIQ_INTERESTADUAL_%",
+                 "SITUACAO", "MVA_ORIGINAL_%", "MVA_AJUSTADA_%", "ALIQ_INTERNA_%",
                  "MODALIDADE", "USA_MVA_AJUSTADA", "IPI_INTEGRA_BASE", "DEDUCAO_ICMS", "REFERENCIA_LEGAL", "FUNDAMENTACAO",
                  "VIGENCIA_INICIO", "VIGENCIA_FIM", "VALIDADO_JURIDICAMENTE", "OBSERVACOES"]
 SITUACOES = {"CONFIRMADO", "PENDENTE", "NAO_ENQUADRADO"}
@@ -105,7 +105,13 @@ def create_c():
         return jsonify(error="NCM deve ter de 4 a 8 dígitos"), 400
     if d.get("situacao", "PENDENTE") not in SITUACOES:
         return jsonify(error="situacao inválida"), 400
-    c = TaxClassification(ncm=ncm, cest=_s(d.get("cest")), descricao_legal=d.get("descricao_legal"), palavras_chave=d.get("palavras_chave"),
+    cest = "".join(ch for ch in str(d.get("cest") or "") if ch.isdigit()) or None
+    if cest and len(cest) != 7:
+        return jsonify(error="CEST deve ter 7 dígitos"), 400
+    dup = TaxClassification.query.filter_by(ncm=ncm, cest=cest).first()
+    if dup:
+        return jsonify(error=f"Este NCM/CEST já está cadastrado (o cadastro é único por NCM/CEST).", id=dup.id), 409
+    c = TaxClassification(ncm=ncm, cest=cest, descricao_legal=d.get("descricao_legal"), palavras_chave=d.get("palavras_chave"),
                           segmento=d.get("segmento", "Autopeças"), item_convenio_142=d.get("item_convenio_142"),
                           item_anexo_ix=d.get("item_anexo_ix"), destinacao=d.get("destinacao", "REVENDA"),
                           situacao=d.get("situacao", "PENDENTE"), excecoes=d.get("excecoes"), observacoes=d.get("observacoes"))
@@ -165,7 +171,8 @@ def update_param(pid):
     except (ValueError, KeyError) as e:
         db.session.rollback()
         return jsonify(error=f"Dados inválidos: {e}"), 400
-    for c in ("uf_origem", "uf_destino", "mva_original", "mva_ajustada", "aliquota_interna", "aliquota_interestadual", "modalidade",
+    for c in ("uf_origem", "uf_destino", "mva_original", "mva_ajustada", "aliquota_interna", "aliquota_interestadual", "modalidade",  # UFs ficam vazias
+
               "usa_mva_ajustada", "ipi_integra_base", "deducao_icms", "legal_reference_id", "fundamentacao", "vigencia_inicio",
               "vigencia_fim", "validado_juridicamente", "observacoes"):
         setattr(p, c, getattr(new, c))
@@ -195,9 +202,10 @@ def _param_from_dict(d):
     if d.get("validado_juridicamente") and not ref:
         raise ValueError("parâmetro validado exige referência legal")
     return TaxParameter(
-        uf_origem=d.get("uf_origem", "SC"), uf_destino=d.get("uf_destino", "PR"), mva_original=_pct(d.get("mva_original")),
+        # Cadastro único por NCM/CEST: UFs e alíquota interestadual não são cadastradas (vêm da nota)
+        uf_origem=None, uf_destino=None, mva_original=_pct(d.get("mva_original")),
         mva_ajustada=_pct(d.get("mva_ajustada")), aliquota_interna=_pct(d.get("aliquota_interna")),
-        aliquota_interestadual=_pct(d.get("aliquota_interestadual")), modalidade=d.get("modalidade", "DESTINATARIO_MVA_AJUSTADA"),
+        aliquota_interestadual=None, modalidade=d.get("modalidade", "DESTINATARIO_MVA_AJUSTADA"),
         usa_mva_ajustada=bool(d.get("usa_mva_ajustada", True)), ipi_integra_base=bool(d.get("ipi_integra_base", True)),
         deducao_icms=ded, legal_reference_id=ref.id if ref else None, fundamentacao=d.get("fundamentacao"),
         vigencia_inicio=vi, vigencia_fim=vf, validado_juridicamente=bool(d.get("validado_juridicamente", False)),
@@ -221,6 +229,8 @@ def template():
     ws2 = wb.create_sheet("Instruções")
     for line in ["PREENCHER SOMENTE COM DADOS CONFERIDOS NA LEGISLAÇÃO OFICIAL (Res. SEFA 571/2019, Anexo IX RICMS/PR, Conv. ICMS 142/2018).",
                  "Percentuais em % (ex.: 71,78). Datas dd/mm/aaaa. SITUACAO: CONFIRMADO | PENDENTE | NAO_ENQUADRADO.",
+                 "Uma linha por NCM/CEST (vale para qualquer UF de origem). A alíquota interestadual e a MVA ajustada são "
+                 "calculadas pelas UFs da nota; ALIQ_INTERNA_% é a alíquota interna do estado de destino.",
                  "DEDUCAO_ICMS: ICMS_DESTACADO | ICMS_LEGAL | NENHUMA | MENOR_ENTRE_DESTACADO_E_LEGAL.",
                  "VALIDADO_JURIDICAMENTE=SIM somente após validação humana e com REFERENCIA_LEGAL (código da aba de referências legais).",
                  "Sem VALIDADO_JURIDICAMENTE=SIM o sistema gera apenas simulação preliminar, nunca apuração definitiva."]:
@@ -270,9 +280,8 @@ def import_excel():
             c.item_anexo_ix = _s(r.get("ITEM_ANEXO_IX")); c.destinacao = _s(r.get("DESTINACAO")) or "REVENDA"
             c.situacao = sit; c.observacoes = _s(r.get("OBSERVACOES"))
             db.session.flush()
-            pd_ = {"uf_origem": _s(r.get("UF_ORIGEM")) or "SC", "uf_destino": _s(r.get("UF_DESTINO")) or "PR",
-                   "mva_original": _s(r.get("MVA_ORIGINAL_%")), "mva_ajustada": _s(r.get("MVA_AJUSTADA_%")),
-                   "aliquota_interna": _s(r.get("ALIQ_INTERNA_%")), "aliquota_interestadual": _s(r.get("ALIQ_INTERESTADUAL_%")),
+            pd_ = {"mva_original": _s(r.get("MVA_ORIGINAL_%")), "mva_ajustada": _s(r.get("MVA_AJUSTADA_%")),
+                   "aliquota_interna": _s(r.get("ALIQ_INTERNA_%")),
                    "modalidade": _s(r.get("MODALIDADE")) or "DESTINATARIO_MVA_AJUSTADA",
                    "usa_mva_ajustada": _bool(r.get("USA_MVA_AJUSTADA"), True), "ipi_integra_base": _bool(r.get("IPI_INTEGRA_BASE"), True),
                    "deducao_icms": _s(r.get("DEDUCAO_ICMS")) or "MENOR_ENTRE_DESTACADO_E_LEGAL",
@@ -283,8 +292,7 @@ def import_excel():
                 raise ValueError("VIGENCIA_INICIO obrigatória")
             # percentuais já em %: _param_from_dict divide por 100 via _pct
             new = _param_from_dict(pd_)
-            ex = TaxParameter.query.filter_by(classification_id=c.id, uf_origem=new.uf_origem, uf_destino=new.uf_destino,
-                                              vigencia_inicio=new.vigencia_inicio).first()
+            ex = TaxParameter.query.filter_by(classification_id=c.id, vigencia_inicio=new.vigencia_inicio).first()
             if ex:
                 db.session.add(TaxParameterHistory(parameter_id=ex.id, user_id=g.user.id, action="IMPORT_BEFORE", snapshot=snap_p(ex)))
                 for col in ("mva_original", "mva_ajustada", "aliquota_interna", "aliquota_interestadual", "modalidade", "usa_mva_ajustada",
@@ -307,6 +315,13 @@ def import_excel():
             erros.append({"linha": linha, "erro": str(e)})
     db.session.commit()
     return jsonify(criados=criados, atualizados=atualizados, erros=erros)
+
+
+@bp.get("/migracao-ncm")
+@auth_required
+def migracao_ncm():
+    from ..services.migracao_ncm import relatorio
+    return jsonify(relatorio() or {})
 
 
 @bp.get("/base-autopecas")
