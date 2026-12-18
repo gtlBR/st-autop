@@ -36,7 +36,11 @@ def build_pdf(company, rows, totais, memorias, legal_refs, periodo) -> bytes:
     h1 = ParagraphStyle("h1", parent=ss["Title"], textColor=PURPLE, fontSize=18)
     h2 = ParagraphStyle("h2", parent=ss["Heading2"], textColor=PURPLE, fontSize=12)
     el = [Paragraph("ST AutoPR — Relatório de Apuração de ICMS-ST", h1),
-          Paragraph("Inteligência Tributária — ICMS-ST Autopeças Paraná", norm), Spacer(1, 4 * mm)]
+          Paragraph("Inteligência Tributária — ICMS-ST Autopeças Paraná", norm), Spacer(1, 3 * mm)]
+    tst = Table([[Paragraph("<b>VERSÃO DE TESTE GRÁTIS</b> · valores em validação. Confira antes de usar em uma apuração oficial.",
+                     ParagraphStyle("tst", parent=norm, textColor=colors.white))]], colWidths=[270 * mm])
+    tst.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), PURPLE), ("PADDING", (0, 0), (-1, -1), 6)]))
+    el += [tst, Spacer(1, 3 * mm)]
     aviso = aviso_pendencias(totais)
     if aviso:
         av = Table([[_p(aviso, ParagraphStyle("av", parent=norm, textColor=colors.HexColor("#9C0006"), fontName="Helvetica-Bold"))]],

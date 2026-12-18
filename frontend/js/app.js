@@ -30,6 +30,8 @@ const App = {
     App.$("#user-box").textContent = "Dados guardados neste navegador";
     App.$("#menu").innerHTML = App.menu.map(([id, ic, l]) => `<a class="nav-link" href="#${id}" data-v="${id}"><i class="bi ${ic}"></i>${l}</a>`).join("");
     await App.loadCompanies(); App.route();
+    App.$("#fab-opiniao").classList.remove("d-none");
+    Teste.boasVindas();
   },
   async loadCompanies() {
     App.companies = await API.req("/api/companies");
@@ -70,6 +72,8 @@ document.addEventListener("DOMContentLoaded", () => {
   App.$("#btn-backup").onclick = () => Local.backup().catch((e) => App.toast(e.message, "danger"));
   App.$("#in-restore").onchange = (e) => { const f = e.target.files[0]; if (f && confirm("Restaurar este backup? Os dados atuais deste navegador serão substituídos.")) Local.restore(f).catch((x) => App.toast(x.message, "danger")); e.target.value = ""; };
   App.$("#btn-wipe").onclick = () => { if (confirm("Apagar todas as empresas, notas e cadastros guardados neste navegador? Faça um backup antes, se quiser guardar.")) Local.wipe(); };
+  App.$("#btn-opiniao").onclick = () => Teste.opiniao();
+  App.$("#fab-opiniao").onclick = () => Teste.opiniao();
   App.$("#btn-menu").onclick = () => App.$("#sidebar").classList.toggle("open");
   App.$("#company-select").onchange = (e) => { App.cid = Number(e.target.value); sessionStorage.setItem("st_cid", App.cid); App.route(); };
   window.addEventListener("hashchange", () => { if (App.modalEl) App.modalEl.hide(); if (App.user) App.route(); });

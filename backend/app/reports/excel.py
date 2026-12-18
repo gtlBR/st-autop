@@ -10,6 +10,7 @@ from .aviso import aviso_pendencias
 FILL = {"VERDE": "C6EFCE", "AMARELO": "FFEB9C", "VERMELHO": "FFC7CE", "CINZA": "D9D9D9", "AZUL": "BDD7EE"}
 HEAD = ["NF", "Fornecedor", "Data", "Produto", "NCM", "CEST", "CFOP", "CST", "Valor produto", "MVA", "Alíquota interna", "Base ST",
         "ICMS próprio (dedutível)", "ICMS-ST", "Tipo", "Status", "Situação do cálculo", "Avisos"]
+TESTE = "VERSÃO DE TESTE GRÁTIS: valores em validação. Confira antes de usar em uma apuração oficial."
 DISCLAIMER = ("Resultado dependente dos dados informados (XML) e dos parâmetros tributários cadastrados. Valores marcados como "
               "SIMULAÇÃO PRELIMINAR não foram validados juridicamente e não compõem o total apurado.")
 
@@ -51,7 +52,7 @@ def build_excel(company, rows, totais, memorias, por_nota=None) -> bytes:
     ws.title = "Apuração"
     ws.append([f"ST AutoPR — Apuração de ICMS-ST — {company.razao_social} ({company.cnpj})"])
     ws["A1"].font = Font(bold=True, size=13, color="4B1D7A")
-    ws.append([DISCLAIMER])
+    ws.append([f"{TESTE} {DISCLAIMER}"])
     _aviso(ws, totais)
     ws.append(HEAD)
     for c in ws[4]:
@@ -125,7 +126,7 @@ def build_excel(company, rows, totais, memorias, por_nota=None) -> bytes:
     wm.column_dimensions["D"].width = 32
     wm.column_dimensions["E"].width = 90
     wr = wb.create_sheet("Informações")
-    for line in [f"Gerado em {datetime.now():%d/%m/%Y %H:%M}", DISCLAIMER,
+    for line in [f"Gerado em {datetime.now():%d/%m/%Y %H:%M}", TESTE, DISCLAIMER,
                  "Status: VERDE validado | AMARELO revisar | VERMELHO inconsistência | CINZA não localizado na tabela | AZUL ST já destacado.",
                  "Situação do cálculo: Calculado | Prévia pendente de validação | Já destacado | Retido anteriormente | "
                  "Pendente por falta de cadastro | Pendente por falta de parâmetro | Não sujeito à ST."] + (
